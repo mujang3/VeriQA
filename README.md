@@ -12,6 +12,8 @@
 
 ## 검토 순서
 
+먼저 [예약 사례로 보는 Phase 0 검토안](docs/PHASE_0.md)에서 첫 MVP의 범위와 승인 항목을 확인합니다.
+
 1. [로드맵과 승인 항목](ROADMAP.md)에서 첫 출시 범위를 정합니다.
 2. [요구사항](docs/REQUIREMENTS.md)과 [시험 전략](docs/TEST_STRATEGY.md)에서 판정 기준을 검토합니다.
 3. [구조와 데이터 모델](docs/ARCHITECTURE.md), [기술 선택](docs/ADR/0001-stack.md), [실행 격리](docs/ADR/0002-execution.md)를 검토합니다.
