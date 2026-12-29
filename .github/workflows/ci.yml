@@ -1,0 +1,30 @@
+name: VeriQA
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: python -m pip install -r requirements-test.txt
+      - run: npm ci
+      - run: npm run build
+      - run: python -m unittest -v test_api
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m unittest -v test_browser
