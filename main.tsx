@@ -1,0 +1,728 @@
+import { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Folders,
+  FileText,
+  ListChecks,
+  ClipboardCheck,
+  Plus,
+  Moon,
+  Sun,
+  Languages,
+  HardDrive,
+  Check,
+  Archive,
+  ArrowRight,
+  Search,
+  Folder,
+  ChevronRight,
+  X,
+  History,
+  Pencil,
+  RotateCcw,
+} from "lucide-react";
+import "./style.css";
+
+type Project = { id: number; name: string; target: string; archived: number };
+type Item = {
+  id: number;
+  project: number;
+  kind: "R" | "C";
+  previous: number | null;
+  req: number | null;
+  approved: string | null;
+  created: string;
+  data: Record<string, string>;
+};
+type Run = {
+  id: number;
+  item: number;
+  status: string;
+  actual: string;
+  environment: string;
+  created: string;
+};
+type State = { projects: Project[]; items: Item[]; runs: Run[] };
+type Editor = {
+  type: "P" | "R" | "C" | "run" | "review";
+  item?: Item;
+  project?: Project;
+};
+const icons = [Folders, FileText, ListChecks, ClipboardCheck];
+function App() {
+  const [en, setEn] = useState(localStorage.lang === "en");
+  const [dark, setDark] = useState(localStorage.theme === "dark");
+  const t = (ko: string, english: string) => (en ? english : ko);
+  const [db, setDb] = useState<State>({ projects: [], items: [], runs: [] });
+  const [pid, setPid] = useState(Number(localStorage.pid));
+  const [page, setPage] = useState(0);
+  const [past, setPast] = useState(false);
+  const [query, setQuery] = useState("");
+  const [editor, setEditor] = useState<Editor>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const p =
+    db.projects.find((v) => v.id === pid) ??
+    db.projects.find((v) => !v.archived);
+  const all = db.items.filter((v) => v.project === p?.id);
+  const superseded = new Set(all.map((v) => v.previous));
+  const current = all.filter((v) => !superseded.has(v.id));
+  const reqs = current.filter((v) => v.kind === "R");
+  const cases = current.filter((v) => v.kind === "C");
+  const runs = db.runs.filter((v) => all.some((i) => i.id === v.item));
+  const ready = (i: Item) =>
+    i.approved && !superseded.has(i.req) && !superseded.has(i.id);
+  const approved = cases.filter(ready);
+  const pages = [
+    t("프로젝트", "Projects"),
+    t("요구사항", "Requirements"),
+    t("테스트케이스", "Test cases"),
+    t("시험 기록", "Test runs"),
+  ];
+  const actions = [
+    t("새 프로젝트", "New project"),
+    t("요구사항 등록", "Add requirement"),
+    t("케이스 작성", "New case"),
+    t("결과 기록", "Record result"),
+  ];
+  const categories = {
+    functional: t("기능", "Functional"),
+    quality: t("비기능", "Non-functional"),
+    constraint: t("제약", "Constraint"),
+  };
+  const fields = {
+    acceptance: t("인수 기준", "Acceptance criteria"),
+    conditions: t("사전 조건", "Preconditions"),
+    inputs: t("입력 데이터", "Inputs"),
+    steps: t("시험 절차", "Steps"),
+    expected: t("기대결과", "Expected result"),
+  };
+  const go = (n: number) => {
+    setPage(n);
+    setPast(false);
+    setQuery("");
+    setError("");
+  };
+  const select = (id: number) => {
+    localStorage.pid = id;
+    setPid(id);
+    go(1);
+  };
+  const open = (e: Editor) => {
+    setError("");
+    setEditor(e);
+  };
+  const find = (id: number) => all.find((i) => i.id === id)!;
+  const label = (i: Item) => i.kind + "-" + String(i.id).padStart(3, "0");
+  const match = (s: string) =>
+    s.toLowerCase().includes(query.trim().toLowerCase());
+  const projects = db.projects.filter(
+    (v) => !!v.archived === past && match(v.name + " " + v.target),
+  );
+  const rows = (past ? all : current).filter(
+    (i) =>
+      i.kind === (page === 1 ? "R" : "C") &&
+      match(label(i) + " " + i.data.title),
+  );
+  const records = runs.filter((r) =>
+    match(r.status + " " + find(r.item).data.title + " " + r.actual),
+  );
+  const empty = ![projects, rows, rows, records][page].length;
+  const Icon = icons[page];
+  const disabled =
+    (page > 0 && (!p || !!p.archived)) ||
+    (page === 2 && !reqs.length) ||
+    (page === 3 && !approved.length);
+  const create = () =>
+    open(
+      (
+        {
+          0: { type: "P" },
+          1: { type: "R" },
+          2: { type: "C" },
+          3: { type: "run" },
+        } as Record<number, Editor>
+      )[page],
+    );
+  const add = (
+    <button className="primary" disabled={disabled} onClick={create}>
+      <Plus />
+      {actions[page]}
+    </button>
+  );
+  async function refresh() {
+    const res = await fetch("/api");
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    data.items.forEach((v: { data: string }) =>
+      Object.assign(v, { data: JSON.parse(v.data) }),
+    );
+    setDb(data);
+  }
+  useEffect(() => {
+    refresh().catch(() =>
+      setError(t("데이터를 불러올 수 없습니다.", "Load failed.")),
+    );
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = localStorage.lang = en ? "en" : "ko";
+    document.documentElement.dataset.theme = localStorage.theme = dark
+      ? "dark"
+      : "light";
+  }, [en, dark]);
+  useEffect(() => {
+    if (editor) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [editor]);
+  async function write(path: string, body: unknown) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-VeriQA": "1" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        setError(
+          res.status === 422
+            ? t(
+                "필수 입력값과 길이를 확인하세요.",
+                "Check required fields and length.",
+              )
+            : t(
+                "저장 실패. 최신 버전과 승인 상태를 확인하세요.",
+                "Save failed. Check versions and approval.",
+              ),
+        );
+        return;
+      }
+      const id = await res.json();
+      await refresh();
+      setEditor(undefined);
+      setQuery("");
+      if (path === "projects") select(id);
+      else if (path.includes("/run/")) go(3);
+      else if (path.endsWith("/items")) setPast(false);
+    } catch {
+      setError(
+        t(
+          "연결 오류입니다. 새로고침 후 확인하세요.",
+          "Connection error. Refresh to check.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const e = editor,
+    item = e?.item,
+    project = e?.project;
+  function submit(form: HTMLFormElement) {
+    const body = Object.fromEntries(new FormData(form));
+    const prefix = p?.id + "/";
+    switch (e?.type) {
+      case "P":
+        return write("projects" + (project ? "?pid=" + project.id : ""), {
+          ...body,
+          archived: !!project?.archived,
+        });
+      case "review":
+        return write(prefix + "approve/" + item!.id, {});
+      case "run":
+        return write(prefix + "run/" + chosen, body);
+      default:
+        return write(prefix + "items", {
+          ...body,
+          kind: e?.type,
+          previous: item?.id,
+        });
+    }
+  }
+  const [runId, setRunId] = useState(0);
+  const chosen =
+    item?.id ??
+    (approved.some((i) => i.id === runId) ? runId : approved[0]?.id);
+  function details(i: Item) {
+    return (
+      <div className="details">
+        {i.req && (
+          <p>
+            {label(find(i.req))} · {find(i.req).data.title}
+            <br /> {fields.acceptance} · {find(i.req).data.acceptance}
+          </p>
+        )}
+        {Object.entries(fields).map(
+          ([k, v]) =>
+            i.data[k] && (
+              <div key={k}>
+                <b>{v}</b>
+                <p>{i.data[k]}</p>
+              </div>
+            ),
+        )}
+      </div>
+    );
+  }
+  const edit = t("수정", "Edit"),
+    save = t("저장", "Save"),
+    approve = t("승인", "Approve");
+  const archive = t("보관함", "Archived"),
+    history = t("이전 버전 포함", "Include history");
+  return (
+    <>
+      <aside>
+        <strong>
+          <span className="logo">
+            <Check />
+          </span>
+          VeriQA
+        </strong>
+        <select
+          aria-label={t("프로젝트 선택", "Select project")}
+          value={p?.id ?? ""}
+          onChange={(ev) => select(+ev.target.value)}
+        >
+          <option value="" disabled>
+            {t("프로젝트 선택", "Select project")}
+          </option>
+          {db.projects.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+              {v.archived ? " · " + archive : ""}
+            </option>
+          ))}
+        </select>
+        <nav>
+          {pages.map((name, n) => {
+            const I = icons[n];
+            return (
+              <button
+                key={n}
+                disabled={n > 0 && !p}
+                className={page === n ? "active" : ""}
+                onClick={() => go(n)}
+              >
+                <I />
+                {name}
+              </button>
+            );
+          })}
+        </nav>
+        <small>
+          <HardDrive /> {t("로컬 저장소", "Local storage")}
+        </small>
+      </aside>
+      <main>
+        <header>
+          <span>
+            {t("작업 공간", "Workspace")} <ChevronRight />{" "}
+            {page ? p?.name : pages[0]}
+          </span>
+          <div>
+            <button onClick={() => setEn(!en)}>
+              <Languages />
+              {en ? "한국어" : "EN"}
+            </button>
+            <button
+              aria-label={t("테마 전환", "Toggle theme")}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+          </div>
+        </header>
+        <section>
+          <div className="heading">
+            <div>
+              <h1>{pages[page]}</h1>
+              <p>
+                {
+                  [
+                    t(
+                      "시험 대상을 등록하고 프로젝트별로 품질 검증을 관리하세요.",
+                      "Manage your QA work by project.",
+                    ),
+                    t(
+                      "시험할 내용과 인수 기준을 정의하세요.",
+                      "Define scope and acceptance criteria.",
+                    ),
+                    t(
+                      "요구사항을 연결하고 실행 전 내용을 승인하세요.",
+                      "Link requirements and approve before testing.",
+                    ),
+                    t(
+                      "승인된 케이스의 수동 시험 결과를 기록하세요.",
+                      "Record manual results for approved cases.",
+                    ),
+                  ][page]
+                }
+              </p>
+            </div>
+            {(!empty || query || past) && add}
+          </div>
+          {error && !e && <p role="alert">{error}</p>}
+          <div className="toolbar">
+            <label className="search">
+              <Search />
+              <input
+                type="search"
+                value={query}
+                onChange={(ev) => setQuery(ev.target.value)}
+                placeholder={pages[page] + " " + t("검색", "· Search")}
+              />
+            </label>
+            {page !== 3 && (
+              <button
+                className={past ? "active" : "outline"}
+                aria-pressed={past}
+                onClick={() => setPast(!past)}
+              >
+                {page ? <History /> : <Archive />}
+                {page ? history : archive}
+              </button>
+            )}
+          </div>
+          {empty ? (
+            <article className="empty">
+              {page === 0 && !query && !past ? (
+                <div className="art">
+                  <div className="sheet">
+                    <Check />
+                    <hr />
+                    <hr />
+                  </div>
+                  <div className="flap">✓</div>
+                </div>
+              ) : (
+                <Icon />
+              )}
+              <h2>
+                {query
+                  ? t("검색 결과가 없습니다", "No matches")
+                  : past
+                    ? t("항목이 없습니다", "No entries")
+                    : [
+                        t(
+                          "첫 프로젝트를 만들어 보세요",
+                          "Create your first project",
+                        ),
+                        t("등록된 요구사항이 없습니다", "No requirements yet"),
+                        t("테스트케이스가 없습니다", "No test cases yet"),
+                        t("시험 기록이 없습니다", "No results yet"),
+                      ][page]}
+              </h2>
+              <p>
+                {query
+                  ? t("다른 검색어를 입력하세요.", "Try a different search.")
+                  : past
+                    ? ""
+                    : disabled
+                      ? p?.archived
+                        ? t("보관된 프로젝트입니다.", "Archived project.")
+                        : page === 2
+                          ? t(
+                              "먼저 요구사항을 등록하세요.",
+                              "Add a requirement first.",
+                            )
+                          : t(
+                              "먼저 케이스를 승인하세요.",
+                              "Approve a case first.",
+                            )
+                      : page === 0
+                        ? t(
+                            "요구사항부터 시험 결과까지 한 곳에서 관리할 수 있습니다.",
+                            "Keep requirements, cases and results together.",
+                          )
+                        : ""}
+              </p>
+              {!query && !past && !disabled && add}
+            </article>
+          ) : null}
+          {page === 0 &&
+            projects.map((v) => (
+              <article key={v.id}>
+                <div className="row">
+                  <button className="title" onClick={() => select(v.id)}>
+                    <Folder />
+                    {v.name}
+                    <ArrowRight />
+                  </button>
+                  <div>
+                    <button
+                      disabled={busy}
+                      onClick={() => open({ type: "P", project: v })}
+                    >
+                      <Pencil />
+                      {edit}
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        write("projects?pid=" + v.id, {
+                          name: v.name,
+                          target: v.target,
+                          archived: !v.archived,
+                        })
+                      }
+                    >
+                      {past ? <RotateCcw /> : <Archive />}
+                      {past ? t("복원", "Restore") : t("보관", "Archive")}
+                    </button>
+                  </div>
+                </div>
+                <p>{v.target}</p>
+              </article>
+            ))}
+          {(page === 1 || page === 2) &&
+            rows.map((i) => (
+              <article key={i.id}>
+                <div className="row">
+                  <b>
+                    {label(i)} · {i.data.title}
+                  </b>
+                  <span className="badge">
+                    {superseded.has(i.id)
+                      ? t("이전 버전", "Previous")
+                      : i.kind === "R"
+                        ? categories[i.data.category as keyof typeof categories]
+                        : i.data.priority +
+                          " · " +
+                          (ready(i)
+                            ? approve
+                            : superseded.has(i.req)
+                              ? t("연결 갱신 필요", "Relink required")
+                              : t("초안", "Draft"))}
+                  </span>
+                </div>
+                <details>
+                  <summary>
+                    {t("상세 보기", "Details")} · {i.created} UTC{" "}
+                    {i.previous && " ← " + label(find(i.previous))}
+                  </summary>
+                  {details(i)}
+                </details>
+                {!p?.archived && !superseded.has(i.id) && (
+                  <footer>
+                    <button onClick={() => open({ type: i.kind, item: i })}>
+                      <Pencil />
+                      {edit}
+                    </button>
+                    {i.kind === "C" && !superseded.has(i.req) && (
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          open({ type: ready(i) ? "run" : "review", item: i })
+                        }
+                      >
+                        {ready(i)
+                          ? actions[3]
+                          : t("검토 및 승인", "Review & approve")}
+                      </button>
+                    )}
+                  </footer>
+                )}
+              </article>
+            ))}
+          {page === 3 &&
+            records.map((r) => (
+              <article key={r.id}>
+                <div className="row">
+                  <b>
+                    {label(find(r.item))} · {find(r.item).data.title}
+                  </b>
+                  <span className="badge">{r.status}</span>
+                </div>
+                <p>{r.actual}</p>
+                <details>
+                  <summary>
+                    {r.created} UTC · {r.environment}
+                  </summary>
+                  {details(find(r.item))}
+                </details>
+              </article>
+            ))}
+        </section>
+      </main>
+      <dialog
+        ref={dialog}
+        onCancel={(ev) => (busy ? ev.preventDefault() : setEditor(undefined))}
+      >
+        {e && (
+          <form
+            key={e.type}
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              submit(ev.currentTarget);
+            }}
+          >
+            <div className="row">
+              <h2>
+                {e.type === "review"
+                  ? approve
+                  : e.type === "run"
+                    ? actions[3]
+                    : item || project
+                      ? edit
+                      : actions[["P", "R", "C"].indexOf(e.type)]}
+              </h2>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={t("닫기", "Close")}
+                onClick={() => setEditor(undefined)}
+              >
+                <X />
+              </button>
+            </div>
+            {e.type === "P" ? (
+              <>
+                <label>
+                  {t("프로젝트 이름", "Project name")}
+                  <input
+                    required
+                    maxLength={120}
+                    name="name"
+                    defaultValue={project?.name}
+                  />
+                </label>
+                <label>
+                  {t("시험 대상 (선택)", "Target (optional)")}
+                  <input name="target" defaultValue={project?.target} />
+                </label>
+              </>
+            ) : e.type === "run" || e.type === "review" ? (
+              <>
+                {item ? (
+                  <b>
+                    {item.data.title} · {item.data.priority}
+                  </b>
+                ) : (
+                  <select
+                    aria-label={pages[2]}
+                    value={chosen}
+                    onChange={(ev) => setRunId(+ev.target.value)}
+                  >
+                    {approved.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {label(i)} · {i.data.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {chosen && details(find(chosen))}
+                {e.type === "run" && (
+                  <>
+                    <label>
+                      {t("판정", "Status")}
+                      <select name="status" required defaultValue="">
+                        <option value="" disabled>
+                          —
+                        </option>
+                        {["PASS", "FAIL", "BLOCKED", "SKIPPED", "ERROR"].map(
+                          (s) => (
+                            <option key={s}>{s}</option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <label>
+                      {t("실제결과", "Actual result")}
+                      <textarea name="actual" required />
+                    </label>
+                    <label>
+                      {t("시험 환경", "Environment")}
+                      <input name="environment" />
+                    </label>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <label>
+                  {t("제목", "Title")}
+                  <input
+                    required
+                    name="title"
+                    defaultValue={item?.data.title}
+                  />
+                </label>
+                {e.type === "R" ? (
+                  <label>
+                    {t("분류", "Category")}
+                    <select name="category" defaultValue={item?.data.category}>
+                      {Object.entries(categories).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <label>
+                      {pages[1]}
+                      <select
+                        required
+                        name="req"
+                        defaultValue={
+                          item?.req && !superseded.has(item.req) ? item.req : ""
+                        }
+                      >
+                        <option value="" disabled>
+                          —
+                        </option>
+                        {reqs.map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {label(i)} · {i.data.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t("우선순위", "Priority")}
+                      <select
+                        name="priority"
+                        defaultValue={item?.data.priority ?? "P2"}
+                      >
+                        <option>P1</option>
+                        <option>P2</option>
+                        <option>P3</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {Object.entries(fields)
+                  .filter(([k]) => (e.type === "R") === (k === "acceptance"))
+                  .map(([k, v]) => (
+                    <label key={k}>
+                      {v}
+                      <textarea
+                        name={k}
+                        defaultValue={item?.data[k]}
+                        required={!["conditions", "inputs"].includes(k)}
+                      />
+                    </label>
+                  ))}
+                {item && (
+                  <p>
+                    {t(
+                      "새 버전으로 저장되며 관련 케이스는 재승인이 필요합니다.",
+                      "Creates a revision. Related cases need fresh approval.",
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button disabled={busy} className="primary">
+              {e.type === "review" ? approve : save}
+            </button>
+          </form>
+        )}
+      </dialog>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
