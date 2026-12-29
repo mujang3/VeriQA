@@ -26,5 +26,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: python -m unittest -v test_api
-      - run: python -m playwright install --with-deps chromium
+      - if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os != 'Linux'
+        run: python -m playwright install chromium
       - run: python -m unittest -v test_browser

@@ -1,3 +1,4 @@
+import { Automatic } from "./Automatic";
 import { Trace } from "./Trace";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -37,6 +38,9 @@ export type Item = {
   data: Record<string, string>;
 };
 export type Run = {
+  mode: string | null;
+  duration_ms: number | null;
+  evidence: number;
   plan: number | null;
   defect: number | null;
   id: number;
@@ -579,6 +583,17 @@ function App() {
                           <Pencil />
                           {edit}
                         </button>
+                        {i.kind === "C" && ready(i) && (
+                          <Automatic
+                            item={i}
+                            target={p!.target}
+                            t={t}
+                            done={async () => {
+                              await refresh();
+                              go(3);
+                            }}
+                          />
+                        )}
                         {i.kind === "C" && !superseded.has(i.req) && (
                           <button
                             className="primary"
@@ -614,6 +629,22 @@ function App() {
                         : t("계획 외", "Unplanned")}{" "}
                       · {r.actual}
                     </p>
+                    {r.mode && (
+                      <div className="row">
+                        <span>
+                          {r.mode.toUpperCase()} · {r.duration_ms} ms
+                        </span>
+                        {!!r.evidence && (
+                          <a
+                            href={"/api/evidence/" + r.id}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {t("화면 증적", "Screenshot")}
+                          </a>
+                        )}
+                      </div>
+                    )}
                     {r.defect && (
                       <p>
                         {t("재시험", "Retest")} D-{r.defect}
@@ -789,6 +820,13 @@ function App() {
                 <label>
                   {t("시험 대상 (선택)", "Target (optional)")}
                   <input name="target" defaultValue={project?.target} />
+                  <span>
+                    {t(
+                      "내장 예약 자동 시험 대상",
+                      "Built-in automation target",
+                    )}{" "}
+                    · demo://reservation
+                  </span>
                 </label>
               </>
             ) : e.type === "run" || e.type === "review" ? (

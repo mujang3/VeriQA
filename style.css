@@ -421,3 +421,17 @@ form label {
 details {
   margin-top: 12px;
 }
+form label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+article a {
+  color: var(--accent);
+}

@@ -155,3 +155,50 @@ class Browser(unittest.TestCase):
             click("추적표")
             expect(page.get_by_text("직전 계획 대비 회귀", exact=False)).to_contain_text("PASS → FAIL · 1")
             browser.close()
+
+    def test_automatic(self):
+        with tempfile.TemporaryDirectory() as directory, server(directory), sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+            page = browser.new_page()
+            page.set_default_timeout(15000)
+            page.goto(URL)
+
+            def click(name):
+                page.get_by_role("button", name=name, exact=True).first.click()
+
+            def save(**values):
+                for key, value in values.items():
+                    page.locator(f'[name="{key}"]').fill(value)
+                click("저장")
+                expect(page.locator("dialog:visible")).not_to_be_visible()
+
+            click("새 프로젝트")
+            save(name="예약", target="demo://reservation")
+            click("요구사항 등록")
+            save(title="인원", acceptance="1~6")
+            click("경계값 생성")
+            save(low="1", high="6")
+            click("검토 및 승인")
+            click("승인")
+            click("추적표")
+            click("계획 확정")
+            expect(page.locator(".stats")).to_be_visible()
+            click("테스트케이스")
+            click("자동 시험")
+            page.locator('[name="mode"]').select_option("web")
+            page.locator('[name="consent"]').check()
+            page.locator('[name="capture"]').check()
+            click("실행 시작")
+            expect(page.get_by_text("PASS", exact=True)).to_be_visible(timeout=35000)
+            image = page.request.get(URL + "/api/evidence/1")
+            self.assertEqual(image.body()[:8], b"\x89PNG\r\n\x1a\n")
+            click("테스트케이스")
+            click("자동 시험")
+            page.locator('[name="mode"]').select_option("web")
+            page.locator('[name="consent"]').check()
+            click("실행 시작")
+            page.wait_for_timeout(300)
+            click("시험 중지")
+            expect(page.get_by_text("ERROR", exact=True)).to_be_visible(timeout=15000)
+            self.assertEqual(page.request.get(URL + "/api/evidence/2").status, 404)
+            browser.close()
