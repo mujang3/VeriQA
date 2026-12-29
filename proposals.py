@@ -80,7 +80,10 @@ def build(req, data, options):
         dict(role="user", content=json.dumps(payload, ensure_ascii=False)),
     ])
     if provider == "ollama":
-        body["format"] = "json"
+        schema = Batch.model_json_schema()
+        schema["properties"]["requirement"]["const"] = req
+        body["format"] = schema
+        body["options"] = {"temperature": 0, "num_predict": 1200}
     elif provider == "openai":
         body["response_format"] = {"type": "json_object"}
         body["max_completion_tokens"] = 2400

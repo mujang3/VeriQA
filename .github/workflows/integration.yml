@@ -1,0 +1,71 @@
+name: Live integration
+on:
+  workflow_dispatch:
+  push:
+    branches: ['validation/integration']
+    paths: ['live_check.py', 'mobile.py', 'proposals.py', '.github/workflows/integration.yml', 'tools/live-*']
+permissions:
+  contents: read
+jobs:
+  live:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: ollama
+            os: ubuntu-latest
+          - target: android
+            os: ubuntu-latest
+          - target: ios
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - if: matrix.target == 'ollama'
+        name: Start local model
+        run: |
+          curl -fsSL --retry 2 https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          cd "$RUNNER_TEMP"
+          echo "af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d  ollama.tar.zst" | sha256sum -c -
+          tar --zstd -xf ollama.tar.zst
+          OLLAMA_NO_CLOUD=1 bin/ollama serve > ollama.log 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:11434/api/version
+          bin/ollama pull qwen2.5:1.5b
+          curl -fsS http://127.0.0.1:11434/api/generate -d '{"model":"qwen2.5:1.5b","prompt":""}'
+          echo "VERIQA_OLLAMA_MODEL=qwen2.5:1.5b" >> "$GITHUB_ENV"
+      - if: matrix.target != 'ollama'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: matrix.target != 'ollama'
+        name: Install Appium
+        run: |
+          npm install -g appium@3
+          appium driver install ${{ matrix.target == 'ios' && 'xcuitest' || 'uiautomator2' }}
+      - if: matrix.target == 'ios'
+        name: Boot iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python -c 'import json,sys;print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$udid" -b
+          echo "VERIQA_IOS_UDID=$udid" >> "$GITHUB_ENV"
+      - if: matrix.target == 'android'
+        name: Boot Android emulator
+        run: bash tools/live-android.sh
+      - if: matrix.target != 'ollama'
+        name: Start Appium
+        run: |
+          appium --address 127.0.0.1 --log-level info > "$RUNNER_TEMP/appium.log" 2>&1 &
+          curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
+      - name: Verify integration
+        run: python live_check.py ${{ matrix.target }}
+      - if: failure() && matrix.target != 'ollama'
+        run: |
+          grep -iE 'error|failed|exception' "$RUNNER_TEMP/appium.log" | tail -5 | cut -c1-250 | while read -r line; do echo "::error::$line"; done
