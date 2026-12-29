@@ -109,3 +109,65 @@ class Workflow(unittest.TestCase):
         data = self.api.get("/api").json()
         self.assertEqual([r["plan"] for r in data["runs"]], [1, 1])
         self.assertTrue(data["defects"][0]["closed"])
+
+    def test_grants(self):
+        import time
+        import uuid
+        grant = dict(token=str(uuid.uuid4()), target="demo://reservation", consent=True,
+                     mode="api", expires=int(time.time()) + 60)
+        path = "1/automatic/3"
+        self.post("1/items", dict(case, req=1, inputs="7"))
+        self.post(path, grant, 409)
+        self.post("1/approve/3")
+        self.post(path, grant, 403)
+        self.post("projects?pid=1", dict(name="A", target=grant["target"]))
+        self.post(path, dict(grant, consent=False), 403)
+        self.post(path, dict(grant, expires=1), 403)
+        self.post(path, dict(grant, target="https://example.org"), 422)
+        self.post(path, dict(grant, capture=True), 403)
+        self.post(path, grant)
+        self.post(path, grant, 409)
+        self.post("1/items", dict(case, req=1, inputs="2"))
+        self.post("1/approve/4")
+        self.post("1/automatic/4", dict(grant, token=str(uuid.uuid4())))
+        rows = self.api.get("/api").json()["runs"]
+        self.assertEqual([r["status"] for r in rows], ["FAIL", "PASS"])
+        self.assertEqual(self.api.get("/api/evidence/1").status_code, 404)
+
+    def test_request_budget(self):
+        import time
+        import threading
+        from automation import Scope
+        stop = threading.Event()
+        scope = Scope("api", "7", time.time()+60, stop)
+        for method, url in [("POST", scope.query), ("GET", "https://example.org"),
+                            ("GET", scope.query+"0")]:
+            with self.assertRaises(PermissionError):
+                scope.consume(method, url)
+        scope.consume("GET", scope.query)
+        with self.assertRaises(PermissionError):
+            scope.consume("GET", scope.query)
+        stop.set()
+        with self.assertRaises(PermissionError):
+            scope.check()
+
+    def test_concurrent_and_expired(self):
+        import time
+        import threading
+        import uuid
+        import automation
+        from fastapi import HTTPException
+        grant = automation.Grant(token=uuid.uuid4(), target=automation.TARGET,
+                                 consent=True, mode="api", expires=int(time.time())+60)
+        stop = threading.Event()
+        with patch.dict(automation._active, {(1, grant.token): stop}):
+            with self.assertRaises(HTTPException) as conflict:
+                automation.launch(2, grant, "1", "Accept")
+            self.assertEqual(conflict.exception.status_code, 409)
+            self.post(f"2/stop/{grant.token}", None, 404)
+            self.assertFalse(stop.is_set())
+            self.post(f"1/stop/{grant.token}")
+            self.assertTrue(stop.is_set())
+        expired = automation.Scope("api", "1", 0, threading.Event())
+        with self.assertRaises(PermissionError):
+            expired.consume("GET", expired.query)
