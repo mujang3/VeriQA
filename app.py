@@ -1,3 +1,6 @@
+import time
+from uuid import UUID
+import automation
 import json
 from phase2 import Bounds, Report, SCHEMA, link_result, snapshot
 import os
@@ -52,6 +55,9 @@ def database():
                     status TEXT, actual TEXT, environment TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
             """)
             db.executescript(SCHEMA)
+            db.executescript(automation.SCHEMA)
+            db.execute("UPDATE automation SET image=NULL WHERE image IS NOT NULL AND expires<=?", (time.time(),))
+            db.commit()
             yield db
     finally:
         db.close()
@@ -116,7 +122,8 @@ def read():
         return {
             "projects": db.execute("SELECT * FROM project ORDER BY id DESC").fetchall(),
             "items": db.execute("SELECT * FROM revision ORDER BY id DESC").fetchall(),
-            "runs": db.execute("""SELECT r.*,o.plan,o.defect FROM result r
+            "runs": db.execute("""SELECT r.*,o.plan,o.defect,a.mode,a.duration_ms,a.image IS NOT NULL AS evidence FROM result r
+                LEFT JOIN automation a ON a.result=r.id
                 LEFT JOIN observation o ON r.id=o.result ORDER BY r.id DESC""").fetchall(),
             "plans": db.execute("SELECT * FROM plan ORDER BY id DESC").fetchall(),
             "scope": db.execute("SELECT * FROM scope").fetchall(),
@@ -215,6 +222,55 @@ def close(pid: int, defect: int):
                  JOIN revision i ON r.item=i.id WHERE o.defect=? AND i.project=?
                  ORDER BY r.id DESC LIMIT 1)='PASS'""", (defect, defect, pid)).rowcount:
             raise HTTPException(409)
+
+
+def validate_run(db, pid, item):
+    writable(db, pid)
+    case = current(db, pid, item, "C")
+    current(db, pid, case["req"], "R")
+    if not case["approved"]:
+        raise HTTPException(409)
+    target = db.execute("SELECT target FROM project WHERE id=?", (pid,)).fetchone()[0]
+    return target, json.loads(case["data"])
+
+
+@app.post("/api/{pid}/automatic/{item}")
+def automatic(pid: int, item: int, grant: automation.Grant):
+    with database() as db:
+        target, data = validate_run(db, pid, item)
+        value, expected = automation.authorize(grant, target, data)
+        if not db.execute("INSERT OR IGNORE INTO grant_log VALUES(?,?,?,?,?)",
+                          (str(grant.token), item, grant.mode, grant.expires, grant.capture)).rowcount:
+            raise HTTPException(409)
+        plan = db.execute("SELECT max(id) FROM plan WHERE project=?", (pid,)).fetchone()[0]
+    start = time.monotonic()
+    status, actual, image = automation.launch(pid, grant, value, expected)
+    duration = round(1000 * (time.monotonic() - start))
+    with database() as db:
+        if validate_run(db, pid, item)[0] != target:
+            raise HTTPException(409)
+        if plan != db.execute("SELECT max(id) FROM plan WHERE project=?", (pid,)).fetchone()[0]:
+            raise HTTPException(409)
+        result = db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
+                            (item, status, actual, automation.TARGET)).lastrowid
+        link_result(db, pid, item, result, None)
+        db.execute("INSERT INTO automation VALUES(?,?,?,?,?,?)",
+                   (result, str(grant.token), grant.mode, duration, image, int(time.time()) + 604800))
+        return result
+
+
+@app.post("/api/{pid}/stop/{token}")
+def stop(pid: int, token: UUID):
+    automation.cancel(pid, token)
+
+
+@app.get("/api/evidence/{result}")
+def evidence(result: int):
+    with database() as db:
+        row = db.execute("SELECT image FROM automation WHERE result=?", (result,)).fetchone()
+        if not row or not row[0]:
+            raise HTTPException(404)
+        return Response(row[0], media_type="image/png")
 
 
 app.mount("/", StaticFiles(directory="dist", html=True, check_dir=False))
