@@ -31,3 +31,7 @@ jobs:
       - if: runner.os != 'Linux'
         run: python -m playwright install chromium
       - run: python -m unittest -v test_browser
+      - run: python tools/package_preview.py
+      - run: python tools/check_preview.py
+        env:
+          PYTHONUTF8: '1'
