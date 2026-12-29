@@ -168,10 +168,9 @@ def run(pid: int, item: int, body: Result):
             raise HTTPException(409)
         result = db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
                           (item, body.status, body.actual, body.environment)).lastrowid
-
-
         link_result(db, pid, item, result, body.defect)
         return result
+
 
 @app.post("/api/{pid}/generate/{req}")
 def generate(pid: int, req: int, body: Bounds):

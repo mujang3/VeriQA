@@ -352,7 +352,7 @@ form label {
   nav {
     grid-column: 1/-1;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
   nav button {
     display: flex;
@@ -401,4 +401,23 @@ form label {
   .empty {
     min-height: 340px;
   }
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+.stats article {
+  padding: 18px;
+}
+.stats small {
+  border: none;
+  padding: 0 0 8px;
+  margin: 0;
+}
+.stats b {
+  font-size: 20px;
+}
+details {
+  margin-top: 12px;
 }
