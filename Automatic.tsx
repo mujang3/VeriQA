@@ -15,12 +15,21 @@ export function Automatic({ item, target, t, done }: Props) {
   useEffect(() => {
     if (open) ref.current?.showModal();
   }, [open]);
-  const [web, setWeb] = useState(false);
+  const live =
+    target === "appium://android/reservation"
+      ? "android-appium"
+      : target === "appium://ios/reservation"
+        ? "ios-appium"
+        : "";
+  const [selected, setSelected] = useState("api");
+  const mode = live || selected;
+  const web = mode === "web";
+  const mock = mode.endsWith("-mock");
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
   const valid =
-    target === "demo://reservation" &&
+    (!!live || target === "demo://reservation") &&
     /^(0|-?[1-9][0-9]{0,15})$/.test(item.data.inputs ?? "") &&
     ["Accept", "Reject", "허용", "거절"].includes(item.data.expected);
   const headers = { "Content-Type": "application/json", "X-VeriQA": "1" };
@@ -39,7 +48,7 @@ export function Automatic({ item, target, t, done }: Props) {
           body: JSON.stringify({
             token: id,
             target,
-            mode: web ? "web" : "api",
+            mode,
             expires: Math.floor(Date.now() / 1000) + 60,
             consent: data.has("consent"),
             capture: web && data.has("capture"),
@@ -49,7 +58,7 @@ export function Automatic({ item, target, t, done }: Props) {
       if (!res.ok) {
         setError(
           t(
-            "실행 거부 · 대상, 승인 버전과 동시 실행 여부를 확인하세요.",
+            "실행 거부 · 대상, 기기 설정, 승인 버전과 동시 실행 여부를 확인하세요.",
             "Denied. Check target, approval and active runs.",
           ),
         );
@@ -64,7 +73,7 @@ export function Automatic({ item, target, t, done }: Props) {
     } finally {
       setToken("");
       form.reset();
-      setWeb(false);
+      setSelected("api");
     }
   }
   async function stop() {
@@ -95,7 +104,7 @@ export function Automatic({ item, target, t, done }: Props) {
         <dialog
           onClose={() => {
             setOpen(false);
-            setWeb(false);
+            setSelected("api");
           }}
           ref={ref}
           onCancel={(ev) => {
@@ -121,16 +130,21 @@ export function Automatic({ item, target, t, done }: Props) {
             </div>
             <b>{item.data.title}</b>
             <p>
-              {t(
-                "내장 예약 서비스 · 1~6명 허용 · 외부 전송 없음",
-                "Built-in fixture · 1–6 guests · No external requests",
-              )}
+              {live
+                ? t(
+                    "전용 시험 기기에서 브라우저를 엽니다. Appium이 보조 앱을 설치하거나 브라우저 상태를 변경할 수 있습니다.",
+                    "Opens a browser on the configured test device. Appium may install helper apps or change browser state.",
+                  )
+                : t(
+                    "내장 예약 서비스 · 1~6명 허용 · 외부 전송 없음",
+                    "Built-in fixture · 1–6 guests · No external requests",
+                  )}
             </p>
             {!valid ? (
               <p role="alert">
                 {t(
-                  "프로젝트 대상은 demo://reservation, 입력 데이터는 정수, 기대결과는 허용 또는 거절이어야 합니다.",
-                  "Use demo://reservation as the project target, an integer input and Accept or Reject.",
+                  "지원되는 예약 시험 대상을 등록하고 입력 데이터는 정수, 기대결과는 허용 또는 거절이어야 합니다.",
+                  "Use a supported reservation target, an integer input and Accept or Reject.",
                 )}
               </p>
             ) : (
@@ -143,16 +157,45 @@ export function Automatic({ item, target, t, done }: Props) {
                   <select
                     name="mode"
                     disabled={!!token}
-                    value={web ? "web" : "api"}
-                    onChange={(ev) => setWeb(ev.target.value === "web")}
+                    value={mode}
+                    onChange={(ev) => setSelected(ev.target.value)}
                   >
-                    <option value="api">API · HTTPX</option>
-                    <option value="web">Web · Playwright</option>
+                    {live ? (
+                      <option value={live}>
+                        {live === "android-appium"
+                          ? "Android · Chrome"
+                          : "iOS · Safari"}{" "}
+                        · Appium
+                      </option>
+                    ) : (
+                      <>
+                        <option value="api">API · HTTPX</option>
+                        <option value="web">Web · Playwright</option>
+                        <option value="android-mock">
+                          Android · {t("모의 시험", "Mock")}
+                        </option>
+                        <option value="ios-mock">
+                          iOS · {t("모의 시험", "Mock")}
+                        </option>
+                      </>
+                    )}
                   </select>
                 </label>
                 <p>
-                  {web ? "GET / → " : ""}GET /availability?guests=
-                  {item.data.inputs} · {t("제한 시간 30초", "30s timeout")}
+                  {live
+                    ? t(
+                        "127.0.0.1:4723 · 서버에 지정한 기기에서 내장 페이지 열기 → 인원 입력 → 조회 → 세션 종료",
+                        "127.0.0.1:4723 · Configured device · Open bundled page → Enter guests → Check → End session",
+                      )
+                    : mock
+                      ? t(
+                          "기기 연결 없음 · 계획 통계 제외",
+                          "No device connection · Excluded from plan metrics",
+                        )
+                      : (web ? "GET / → " : "") +
+                        "GET /availability?guests=" +
+                        item.data.inputs}{" "}
+                  · {t("제한 시간 30초", "30s timeout")}
                 </p>
                 {web && (
                   <label className="check">
@@ -168,6 +211,7 @@ export function Automatic({ item, target, t, done }: Props) {
                     disabled={!!token}
                     required
                     type="checkbox"
+                    key={mode}
                     name="consent"
                   />
                   {t(

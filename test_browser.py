@@ -278,3 +278,53 @@ class Browser(unittest.TestCase):
             self.assertEqual(sum("/propose/" in url for url in requests), 1)
             self.assertTrue(all(url.startswith(URL+"/") for url in requests))
             browser.close()
+
+    def test_mobile(self):
+        from mobile import PAGE as fixture
+        with tempfile.TemporaryDirectory() as directory, server(directory), sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True)
+            page.set_default_timeout(10000)
+            # Check the bundled page independently of Appium URL navigation.
+            page.set_content(fixture)
+            for value, expected in [("1", "Accept"), ("6", "Accept"), ("7", "Reject")]:
+                page.locator("#guests").fill(value)
+                page.locator("#check").click()
+                expect(page.locator("#decision")).to_have_text(expected)
+
+            page.goto(URL)
+
+            def click(name):
+                page.get_by_role("button", name=name, exact=True).first.click()
+
+            click("새 프로젝트")
+            page.locator('[name="name"]').fill("예약")
+            page.locator('[name="target"]').fill("demo://reservation")
+            click("저장")
+            click("요구사항 등록")
+            page.locator('[name="title"]').fill("인원")
+            page.locator('[name="acceptance"]').fill("1~6")
+            click("저장")
+            click("경계값 생성")
+            page.locator('[name="low"]').fill("1")
+            page.locator('[name="high"]').fill("6")
+            click("저장")
+            click("검토 및 승인")
+            click("승인")
+            click("추적표")
+            click("계획 확정")
+            expect(page.locator(".stats")).to_be_visible()
+            for mode in ("android-mock", "ios-mock"):
+                click("테스트케이스")
+                click("자동 시험")
+                consent = page.locator('[name="consent"]')
+                consent.check()
+                page.locator('[name="mode"]').select_option(mode)
+                expect(consent).not_to_be_checked()
+                consent.check()
+                click("실행 시작")
+                expect(page.get_by_text(mode.upper(), exact=False)).to_be_visible(timeout=30000)
+                expect(page.locator("article").first).to_contain_text("PASS")
+            click("추적표")
+            expect(page.locator(".stats article").nth(1)).to_contain_text("0/1")
+            browser.close()

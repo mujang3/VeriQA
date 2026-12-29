@@ -244,9 +244,9 @@ export function Report(props: Props) {
               "Presence only. Review applicability of missing headers. Values are not evaluated.",
             )}
           </p>
-          {results.some((r) => r.mode) ? (
+          {results.some((r) => r.mode === "api" || r.mode === "web") ? (
             results
-              .filter((r) => r.mode)
+              .filter((r) => r.mode === "api" || r.mode === "web")
               .map((r) => (
                 <p key={r.id}>
                   #{r.id} · <Headers run={r} t={t} />
