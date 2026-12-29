@@ -647,7 +647,9 @@ function App() {
                     {r.mode && (
                       <div className="row">
                         <span>
-                          {r.mode.toUpperCase()} · {r.duration_ms} ms
+                          {r.mode.toUpperCase()}{" "}
+                          {r.mode.endsWith("-mock") && t("모의 시험", "Mock")} ·{" "}
+                          {r.duration_ms} ms
                         </span>
                         {!!r.evidence && (
                           <a
@@ -666,6 +668,7 @@ function App() {
                       </p>
                     )}
                     {r.status === "FAIL" &&
+                      !r.mode?.endsWith("-mock") &&
                       !db.defects.some((d) => d.failure === r.id) &&
                       !p?.archived && (
                         <button
@@ -733,7 +736,7 @@ function App() {
                       <summary>
                         {r.created} UTC · {r.environment}
                       </summary>
-                      {r.mode && (
+                      {(r.mode === "web" || r.mode === "api") && (
                         <p>
                           {t(
                             "예약 조회 응답 헤더",
@@ -850,6 +853,9 @@ function App() {
                       "Built-in automation target",
                     )}{" "}
                     · demo://reservation
+                    <br />
+                    Appium · appium://android/reservation ·
+                    appium://ios/reservation
                   </span>
                 </label>
               </>
