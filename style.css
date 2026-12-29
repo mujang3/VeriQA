@@ -442,3 +442,43 @@ article a {
   overflow: auto;
   font-size: 12px;
 }
+dialog.report {
+  width: min(900px, 96vw);
+}
+.report h2 {
+  margin-top: 24px;
+  color: var(--accent);
+}
+.report table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  table-layout: fixed;
+}
+.report td,
+.report th {
+  text-align: left;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.report th {
+  background: var(--soft);
+}
+.report th:first-child {
+  width: 32%;
+}
+.report .row {
+  justify-content: flex-end;
+}
+@media (max-width: 540px) {
+  dialog.report {
+    padding: 14px;
+  }
+  .report button {
+    padding: 8px;
+  }
+  .report table {
+    font-size: 11px;
+  }
+}

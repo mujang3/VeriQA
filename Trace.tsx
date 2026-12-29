@@ -1,3 +1,4 @@
+import { Report, ratio } from "./Report";
 import { useState } from "react";
 import type { State, Item, Run } from "./main";
 
@@ -10,17 +11,6 @@ type Props = {
   freeze: () => void;
   disabled: boolean;
 };
-function ratio(value: number, total: number) {
-  return total
-    ? value +
-        "/" +
-        total +
-        " · " +
-        Number(((100 * value) / total).toFixed(1)) +
-        "%"
-    : "—";
-}
-
 export function Trace({ db, pid, items, runs, t, freeze, disabled }: Props) {
   const plans = db.plans.filter((p) => p.project === pid);
   const [selected, select] = useState(0);
@@ -49,7 +39,21 @@ export function Trace({ db, pid, items, runs, t, freeze, disabled }: Props) {
       .map((c) => c.id),
   );
   const count = (status: string) => latest.filter((s) => s === status).length;
+  const counts = Object.fromEntries(
+    ["PASS", "FAIL", "ERROR", "BLOCKED", "SKIPPED", "TODO"].map((s) => [
+      s,
+      count(s),
+    ]),
+  );
   const decided = count("PASS") + count("FAIL");
+  const metrics = {
+    coverage: { numerator: linked.size, denominator: reqs.length },
+    execution: {
+      numerator: decided + count("ERROR"),
+      denominator: cases.length,
+    },
+    pass: { numerator: count("PASS"), denominator: decided },
+  };
   const defects = db.defects.filter((d) =>
     results.some((r) => r.id === d.failure),
   );
@@ -89,18 +93,29 @@ export function Trace({ db, pid, items, runs, t, freeze, disabled }: Props) {
                 </option>
               ))}
             </select>
+            <Report
+              key={active}
+              {...{
+                project: pid,
+                plan: active,
+                prior: previous?.id,
+                reqs,
+                cases,
+                latest,
+                results,
+                defects,
+                regressions,
+                t,
+                metrics,
+                counts,
+              }}
+            />
           </div>
           <div className="stats">
             {[
-              [
-                t("요구사항 커버리지", "Coverage"),
-                ratio(linked.size, reqs.length),
-              ],
-              [
-                t("실행률", "Execution"),
-                ratio(decided + count("ERROR"), cases.length),
-              ],
-              [t("성공률", "Pass rate"), ratio(count("PASS"), decided)],
+              [t("요구사항 커버리지", "Coverage"), ratio(metrics.coverage)],
+              [t("실행률", "Execution"), ratio(metrics.execution)],
+              [t("성공률", "Pass rate"), ratio(metrics.pass)],
               [t("미해결 결함", "Open defects"), open.length],
             ].map(([name, value]) => (
               <article key={name}>
@@ -111,13 +126,11 @@ export function Trace({ db, pid, items, runs, t, freeze, disabled }: Props) {
           </div>
           <article>
             <div className="row">
-              {["PASS", "FAIL", "ERROR", "BLOCKED", "SKIPPED", "TODO"].map(
-                (s) => (
-                  <span className="badge" key={s}>
-                    {s} {count(s)}
-                  </span>
-                ),
-              )}
+              {Object.keys(counts).map((s) => (
+                <span className="badge" key={s}>
+                  {s} {counts[s]}
+                </span>
+              ))}
             </div>
             {previous && (
               <p>
