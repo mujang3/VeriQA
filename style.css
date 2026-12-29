@@ -482,3 +482,350 @@ dialog.report {
     font-size: 11px;
   }
 }
+/* Workspace navigation and first-run guide */
+.rail {
+  background: #171b34;
+  color: #f7f8ff;
+  border: 0;
+}
+.rail select {
+  background: #262c49;
+  border-color: #3a4161;
+  color: #f3f4ff;
+  color-scheme: dark;
+}
+.rail nav button {
+  color: #c6cbe2;
+}
+.rail nav .active,
+.rail nav button:hover:not(:disabled) {
+  background: #383a70;
+  color: #fff;
+  box-shadow: inset 3px 0 #a7a4ff;
+}
+.rail small {
+  color: #cbd2e8;
+  border-color: #353b59;
+}
+.rail small svg {
+  color: #5de0b1;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #9285fc;
+  outline-offset: 2px;
+}
+.intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+  border-radius: 24px;
+  padding: clamp(28px, 4vw, 64px);
+  background:
+    radial-gradient(ellipse at 86% 20%, #e2e0ff, transparent 60%),
+    linear-gradient(120deg, #f2f4ff, #ebeaff);
+  color: #1b2040;
+  overflow: hidden;
+  border: 1px solid #dedffa;
+}
+.copy {
+  max-width: 520px;
+  z-index: 1;
+}
+.kicker {
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  color: #594aca;
+}
+.intro h1 {
+  font-size: clamp(28px, 3vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.23;
+  margin: 19px 0 14px;
+}
+.intro p {
+  color: #525979;
+  max-width: 420px;
+  font-size: 16px;
+  line-height: 1.8;
+}
+.launch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+.launch .outline {
+  background: white;
+  color: #413a8a;
+}
+.stack {
+  width: 245px;
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 235px;
+  background: radial-gradient(#b1a8f9 1px, transparent 1.5px) center/15px 15px;
+}
+.stack:before,
+.stack:after,
+.ticket {
+  content: "";
+  width: 147px;
+  height: 186px;
+  border-radius: 19px;
+  position: absolute;
+  background: #8071e9;
+  transform: rotate(-16deg);
+  box-shadow: 0 16px 34px #4534b428;
+}
+.stack:after {
+  background: #b5b1ff;
+  transform: rotate(-4deg);
+}
+.ticket {
+  padding: 22px;
+  background: #fff;
+  transform: rotate(9deg);
+  z-index: 1;
+}
+.ticket svg {
+  height: 36px;
+  width: 36px;
+  color: #6755de;
+  margin-bottom: 6px;
+}
+.ticket i {
+  display: block;
+  height: 8px;
+  margin: 11px 0;
+  background: linear-gradient(to right, #7868ef 9%, white 9% 18%, #e7e6ff 18%);
+  border-radius: 4px;
+}
+.ticket i:last-child {
+  width: 72%;
+}
+.stamp {
+  position: absolute;
+  bottom: 9px;
+  right: 14px;
+  border: 5px solid #f7f7ff;
+  border-radius: 50%;
+  background: #14846f;
+  box-shadow: 0 8px 14px #30347b26;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  z-index: 2;
+  color: #fff;
+}
+.stamp svg {
+  width: 33px;
+  height: 33px;
+  stroke-width: 3;
+}
+.guide {
+  margin-top: 38px;
+}
+.steps,
+.overview {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 20px 0;
+}
+.steps > div,
+.overview > div {
+  background: var(--panel);
+  padding: 23px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.steps span,
+.tip,
+.project-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--accent);
+}
+.steps span {
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 18px;
+}
+.steps svg,
+.overview svg {
+  background: var(--soft);
+  padding: 9px;
+  border-radius: 11px;
+  width: 38px;
+  height: 38px;
+  color: var(--accent);
+}
+.steps b {
+  font-size: 17px;
+}
+.overview {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 26px;
+}
+.overview > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 13px;
+  align-items: center;
+  padding: 18px;
+}
+.overview svg {
+  grid-row: span 2;
+}
+.overview b {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.overview span,
+.project-summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.project-summary {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+  gap: 20px;
+}
+.tip {
+  background: var(--soft);
+  padding: 13px 16px;
+  margin-top: 20px;
+  border-radius: 12px;
+}
+.outcome {
+  max-width: 145px;
+}
+.badge[data-status="PASS"] {
+  background: #d6f7ed;
+  color: #075d49;
+}
+.badge[data-status="FAIL"],
+.badge[data-status="ERROR"] {
+  background: #ffe3e4;
+  color: #952030;
+}
+:root[data-theme="dark"] .intro {
+  background: linear-gradient(120deg, #252844, #393368);
+  color: white;
+  border-color: var(--line);
+}
+:root[data-theme="dark"] .intro p,
+:root[data-theme="dark"] .kicker {
+  color: #d0cbff;
+}
+@media (max-width: 1100px) {
+  .stack {
+    width: 175px;
+    transform: scale(0.8);
+  }
+  .overview {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .rail {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 5%;
+    gap: 18px;
+  }
+  .rail strong {
+    padding: 0;
+    font-size: 20px;
+  }
+  .rail select {
+    width: auto;
+    max-width: 52%;
+  }
+  .rail nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #171b34;
+    z-index: 10;
+    padding: 6px 3px calc(6px + env(safe-area-inset-bottom));
+  }
+  .rail nav button {
+    white-space: normal;
+    font-size: 11px;
+    min-width: 0;
+    line-height: 1.2;
+    min-height: 52px;
+  }
+  .rail nav .active {
+    box-shadow: inset 0 3px #a7a4ff;
+  }
+  main {
+    padding-bottom: 90px;
+  }
+  footer button,
+  .toolbar button {
+    min-height: 44px;
+  }
+  header {
+    font-size: 13px;
+  }
+  .overview > div {
+    padding: 14px;
+    gap: 3px 8px;
+  }
+}
+@media (max-width: 650px) {
+  .stack {
+    display: none;
+  }
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .intro {
+    padding: 26px 21px;
+  }
+  .intro p {
+    font-size: 14px;
+  }
+  .launch button {
+    width: 100%;
+  }
+  .steps > div {
+    padding: 16px;
+  }
+  .steps span {
+    margin-bottom: 10px;
+  }
+  .guide {
+    margin-top: 24px;
+  }
+  .overview {
+    gap: 8px;
+  }
+  .overview span {
+    font-size: 12px;
+  }
+  .overview b {
+    font-size: 20px;
+  }
+  .overview svg {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+  }
+}

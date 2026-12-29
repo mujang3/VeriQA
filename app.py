@@ -306,4 +306,24 @@ async def propose(pid: int, req: int, grant: proposals.Consent):
         return ids
 
 
+@app.post("/api/sample/{lang}")
+def create_sample(lang: Literal["ko", "en"]):
+    """Create a local practice project without approval, runs or external calls."""
+    ko = lang == "ko"
+    name = "예약 서비스 · 실습" if ko else "Reservation practice"
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        pid = db.execute("INSERT INTO project(name,target) VALUES(?,?)",
+                         (name, automation.TARGET)).lastrowid
+        requirement = Requirement(kind="R", title="예약 인원" if ko else "Guests",
+                                  category="functional",
+                                  acceptance="1~6명만 허용" if ko else "Accept 1 to 6 guests")
+        req = db.execute("INSERT INTO revision(project,kind,data) VALUES(?,'R',?)",
+                         (pid, requirement.model_dump_json())).lastrowid
+        for draft in Bounds(low=1, high=6, lang=lang).drafts(req, requirement.title):
+            db.execute("INSERT INTO revision(project,kind,req,data) VALUES(?,'C',?,?)",
+                       (pid, req, json.dumps(draft, ensure_ascii=False)))
+        return pid
+
+
 app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent / "dist", html=True, check_dir=False))
