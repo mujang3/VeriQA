@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.db*
+*.sqlite*
+.env*
+playwright-report/
+test-results/
+artifacts/
