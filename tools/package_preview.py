@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "artifacts/VeriQA-preview.zip"
-FILES = ("app.py", "automation.py", "mobile.py", "phase2.py", "proposals.py",
+FILES = ("LICENSE", "app.py", "automation.py", "mobile.py", "phase2.py", "proposals.py",
          "veriqa.py", "requirements.txt", "dist/index.html", "README.md", "AGENTS.md",
          "ROADMAP.md", "SECURITY.md")
 
