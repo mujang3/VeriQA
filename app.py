@@ -208,7 +208,8 @@ def report(pid: int, failure: int, body: Report):
         writable(db, pid)
         inserted = db.execute("""INSERT OR IGNORE INTO defect(failure,severity,reproduction,evidence)
             SELECT r.id,?,?,? FROM result r JOIN revision i ON r.item=i.id
-            WHERE r.id=? AND i.project=? AND r.status='FAIL'""",
+            WHERE r.id=? AND i.project=? AND r.status='FAIL'
+            AND NOT EXISTS (SELECT 1 FROM automation a WHERE a.result=r.id AND a.mode LIKE '%-mock')""",
                               (body.severity, body.reproduction, body.evidence, failure, pid))
         if not inserted.rowcount:
             raise HTTPException(409)
@@ -254,8 +255,9 @@ def automatic(pid: int, item: int, grant: automation.Grant):
         if plan != db.execute("SELECT max(id) FROM plan WHERE project=?", (pid,)).fetchone()[0]:
             raise HTTPException(409)
         result = db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
-                            (item, status, actual, automation.TARGET)).lastrowid
-        link_result(db, pid, item, result, None)
+                            (item, status, actual, target)).lastrowid
+        if not grant.mode.endswith("-mock"):
+            link_result(db, pid, item, result, None)
         if presence is not None:
             db.execute("INSERT INTO header_observation VALUES(?,?)", (result, json.dumps(presence)))
         db.execute("INSERT INTO automation VALUES(?,?,?,?,?,?)",

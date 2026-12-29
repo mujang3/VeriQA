@@ -254,3 +254,110 @@ class Workflow(unittest.TestCase):
         self.post("1/approve/2")
         self.post("1/run/2", result)
         self.assertIsNone(self.api.get("/api").json()["runs"][0]["presence"])
+
+    def test_mobile_mock_results(self):
+        self.post("projects?pid=1", dict(name="A", target="demo://reservation"))
+        import time
+        import uuid
+        self.post("1/items", dict(case, req=1, inputs="7"))
+        self.post("1/approve/3")
+        self.post("1/plans")
+        for mode in ("android-mock", "ios-mock"):
+            grant = dict(token=str(uuid.uuid4()), consent=True, mode=mode,
+                         target="demo://reservation", expires=int(time.time()) + 60)
+            self.post("1/automatic/3", dict(grant, capture=True), 403)
+            self.post("1/automatic/3", grant)
+        runs = self.api.get("/api").json()["runs"]
+        self.assertEqual([r["mode"] for r in runs], ["ios-mock", "android-mock"])
+        for run in runs:
+            self.assertEqual((run["status"], run["actual"]), ("PASS", "Reject"))
+            self.assertIsNone(run["plan"])
+            self.assertIsNone(run["presence"])
+            self.assertFalse(run["evidence"])
+
+    def test_device_scope(self):
+        import time
+        import uuid
+        import automation
+        for platform in ["ios", "android"]:
+            target = f"appium://{platform}/reservation"
+            grant = automation.Grant(token=uuid.uuid4(), consent=True, mode=platform+"-appium",
+                                     target=target, expires=int(time.time())+60)
+            from fastapi import HTTPException
+            with patch.dict(os.environ, {f"VERIQA_{platform.upper()}_UDID": ""}):
+                with self.assertRaises(HTTPException):
+                    automation.authorize(grant, target, dict(case, inputs="7"))
+            with patch.dict(os.environ, {f"VERIQA_{platform.upper()}_UDID": "test-01"}):
+                with self.assertRaises(HTTPException):
+                    automation.authorize(grant, automation.TARGET, dict(case, inputs="7"))
+                self.assertEqual(automation.authorize(grant, target, dict(case, inputs="7")), ("7", "Reject"))
+
+
+class MobileContract(unittest.IsolatedAsyncioTestCase):
+    async def test_appium(self):
+        import time
+        import threading
+        import mobile
+        import httpx
+        import automation
+        for platform, driver in [("android", "UiAutomator2"), ("ios", "XCUITest")]:
+            for interrupt in (False, True):
+                stop = threading.Event()
+                mode = platform + "-appium"
+                scope = automation.Scope(mode, "6", time.time()+30, stop)
+                fixture = mobile.Fixture()
+                calls = []
+
+                async def transport(request):
+                    import json
+                    self.assertEqual(request.url.host, "127.0.0.1")
+                    self.assertEqual(request.url.port, 4723)
+                    calls.append(request.url.path)
+                    if request.url.path == "/session":
+                        caps = json.loads(request.content)["capabilities"]["alwaysMatch"]
+                        self.assertEqual(caps["appium:automationName"], driver)
+                        self.assertEqual(caps["appium:udid"], "test-01")
+                        self.assertFalse(caps["appium:fullReset"])
+                    if interrupt and request.url.path.endswith("/url"):
+                        stop.set()
+                    response = fixture(request)
+                    response.request = request
+                    return response
+
+                with patch.dict(os.environ, {f"VERIQA_{platform.upper()}_UDID": "test-01"}), patch.object(
+                    httpx.AsyncHTTPTransport, "handle_async_request", side_effect=transport
+                ):
+                    if interrupt:
+                        with self.assertRaises(PermissionError):
+                            await mobile.run(mode, "6", scope)
+                        self.assertEqual(len(calls), 3)
+                    else:
+                        self.assertEqual(await mobile.run(mode, "6", scope), ("Accept", None))
+                        self.assertEqual(len(calls), 9)
+                    self.assertTrue(fixture.closed)
+
+    async def test_mismatched_device(self):
+        import threading
+        import time
+        import automation
+        import mobile
+        fixture = mobile.Fixture()
+        original = fixture.__call__
+        calls = []
+
+        def reply(request):
+            import httpx
+            calls.append(request.url.path)
+            response = original(request)
+            if request.url.path == "/session":
+                body = response.json()
+                body["value"]["capabilities"]["appium:udid"] = "different"
+                return httpx.Response(200, json=body)
+            return response
+
+        scope = automation.Scope("ios-mock", "1", time.time()+60, threading.Event())
+        with patch.object(mobile, "Fixture", return_value=reply):
+            with self.assertRaises(PermissionError):
+                await mobile.run("ios-mock", "1", scope)
+        self.assertEqual(calls, ["/session", "/session/demo"])
+        self.assertTrue(fixture.closed)
