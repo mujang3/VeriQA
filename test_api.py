@@ -132,6 +132,9 @@ class Workflow(unittest.TestCase):
         self.post("1/automatic/4", dict(grant, token=str(uuid.uuid4())))
         rows = self.api.get("/api").json()["runs"]
         self.assertEqual([r["status"] for r in rows], ["FAIL", "PASS"])
+        import json
+        for row in rows:
+            self.assertEqual(json.loads(row["presence"]), {"content-type": True, "cache-control": False, "x-content-type-options": False})
         self.assertEqual(self.api.get("/api/evidence/1").status_code, 404)
 
     def test_request_budget(self):
@@ -240,3 +243,14 @@ class Workflow(unittest.TestCase):
             os.environ["VERIQA_OLLAMA_MODEL"] = "other"
             self.post("1/propose/1", dict(token=token, consent=True), 409)
             chat.assert_not_awaited()
+
+    def test_passive_headers(self):
+        import httpx
+        from automation import observe
+        response = httpx.Response(200, headers={"Cache-Control": "private", "Set-Cookie": "secret",
+                                                "X-Content-Type-Options": "nosniff"})
+        self.assertEqual(observe(response), {"content-type": False, "cache-control": True,
+                                            "x-content-type-options": True})
+        self.post("1/approve/2")
+        self.post("1/run/2", result)
+        self.assertIsNone(self.api.get("/api").json()["runs"][0]["presence"])

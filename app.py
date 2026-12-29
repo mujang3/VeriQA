@@ -123,8 +123,9 @@ def read():
         return {
             "projects": db.execute("SELECT * FROM project ORDER BY id DESC").fetchall(),
             "items": db.execute("SELECT * FROM revision ORDER BY id DESC").fetchall(),
-            "runs": db.execute("""SELECT r.*,o.plan,o.defect,a.mode,a.duration_ms,a.image IS NOT NULL AS evidence FROM result r
+            "runs": db.execute("""SELECT r.*,o.plan,o.defect,a.mode,a.duration_ms,h.presence,a.image IS NOT NULL AS evidence FROM result r
                 LEFT JOIN automation a ON a.result=r.id
+                LEFT JOIN header_observation h ON h.result=r.id
                 LEFT JOIN observation o ON r.id=o.result ORDER BY r.id DESC""").fetchall(),
             "plans": db.execute("SELECT * FROM plan ORDER BY id DESC").fetchall(),
             "scope": db.execute("SELECT * FROM scope").fetchall(),
@@ -245,7 +246,7 @@ def automatic(pid: int, item: int, grant: automation.Grant):
             raise HTTPException(409)
         plan = db.execute("SELECT max(id) FROM plan WHERE project=?", (pid,)).fetchone()[0]
     start = time.monotonic()
-    status, actual, image = automation.launch(pid, grant, value, expected)
+    status, actual, image, presence = automation.launch(pid, grant, value, expected)
     duration = round(1000 * (time.monotonic() - start))
     with database() as db:
         if validate_run(db, pid, item)[0] != target:
@@ -255,6 +256,8 @@ def automatic(pid: int, item: int, grant: automation.Grant):
         result = db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
                             (item, status, actual, automation.TARGET)).lastrowid
         link_result(db, pid, item, result, None)
+        if presence is not None:
+            db.execute("INSERT INTO header_observation VALUES(?,?)", (result, json.dumps(presence)))
         db.execute("INSERT INTO automation VALUES(?,?,?,?,?,?)",
                    (result, str(grant.token), grant.mode, duration, image, int(time.time()) + 604800))
         return result
