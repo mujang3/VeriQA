@@ -1,3 +1,4 @@
+import { Suggestions } from "./Suggestions";
 import { Automatic } from "./Automatic";
 import { Trace } from "./Trace";
 import { useState, useEffect, useRef } from "react";
@@ -571,6 +572,16 @@ function App() {
                     </details>
                     {!p?.archived && !superseded.has(i.id) && (
                       <footer>
+                        {i.kind === "R" && (
+                          <Suggestions
+                            item={i}
+                            en={en}
+                            done={async () => {
+                              await refresh();
+                              go(2);
+                            }}
+                          />
+                        )}
                         {i.kind === "R" && (
                           <button
                             className="primary"
