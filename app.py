@@ -306,4 +306,4 @@ async def propose(pid: int, req: int, grant: proposals.Consent):
         return ids
 
 
-app.mount("/", StaticFiles(directory="dist", html=True, check_dir=False))
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent / "dist", html=True, check_dir=False))
