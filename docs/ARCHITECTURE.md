@@ -12,6 +12,8 @@
 
 ## SQLite 초안
 
+[계획 버전 고정 근거](ADR/0003-plan.md)
+
 각 표의 id는 기본키다. 화살표 대신 *_id로 외래키를 표시한다. 프로젝트별 복합 외래키로 다른 프로젝트의 연결을 거부한다.
 
 |표|주요 열과 관계|
@@ -21,11 +23,12 @@
 |requirement_rev|project_id, logical_key, revision, source_ref, origin_kind, text, category, acceptance, confirmed_at|
 |case_rev|project_id, logical_key, revision, purpose, type, priority, preconditions, inputs, steps, expected, method, rationale, approved_at|
 |coverage|requirement_rev_id, case_rev_id 쌍 유일, 다대다 연결|
-|run, result|run(project_id, scope_grant_id, environment, started_at), result(run_id, case_rev_id, status, actual, duration_ms, error, prior_result_id)|
+|plan, plan_requirement, plan_case|plan(project_id, frozen_at), plan_requirement(plan_id, requirement_rev_id), plan_case(plan_id, case_rev_id). 각 연결 쌍은 유일하다.|
+|run, result|run(project_id, plan_id, scope_grant_id, environment, started_at), result(run_id, case_rev_id, status, actual, duration_ms, error, prior_result_id)|
 |evidence|result_id, local_ref, media_type, expires_at, deleted_at|
 |defect, defect_result|defect(project_id, severity, state, reproduction), defect_result(defect_id, result_id, role)로 최초 실패와 재시험 구분|
 
-프로젝트·논리 키·버전 조합은 유일하다. 승인본은 불변이며 수정 시 새 버전과 연결을 한 트랜잭션에 기록한다. 실행 시작 시 대상 사례와 요구사항 버전 목록을 고정한다. 수동 실행은 범위 승인 참조를 비워 두고 네트워크 실행에는 필수로 둔다. 외래키 검사를 모든 연결에서 활성화한다. 증적 파일은 사용자 전용 디렉터리에 임시 저장 후 이름을 바꾸고 시작 시 고아 파일을 정리한다. 만료 후 삭제 사실만 남긴다.
+프로젝트·논리 키·버전 조합은 유일하다. 승인본은 불변이며 수정 시 새 버전과 연결을 한 트랜잭션에 기록한다. 계획 확정 시 미연결 요구사항을 포함한 범위와 승인 사례 버전을 고정한다. 실행마다 계획에 속한 사례의 결과만 허용하며 결과가 없는 계획 사례는 대기로 센다. 동일 계획·사례의 재시험은 직전 결과를 참조하고 이전 행을 보존한다. 수동 실행은 범위 승인 참조를 비워 두고 네트워크 실행에는 필수로 둔다. 외래키 검사를 모든 연결에서 활성화한다. 증적 파일은 사용자 전용 디렉터리에 임시 저장 후 이름을 바꾸고 시작 시 고아 파일을 정리한다. 만료 후 삭제 사실만 남긴다.
 
 ## 실행 계약
 
