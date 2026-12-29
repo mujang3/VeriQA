@@ -1,3 +1,4 @@
+import { Headers } from "./Report";
 import { Suggestions } from "./Suggestions";
 import { Automatic } from "./Automatic";
 import { Trace } from "./Trace";
@@ -39,6 +40,7 @@ export type Item = {
   data: Record<string, string>;
 };
 export type Run = {
+  presence: Record<string, boolean> | null;
   mode: string | null;
   duration_ms: number | null;
   evidence: number;
@@ -191,6 +193,8 @@ function App() {
     data.items.forEach((v: { data: string }) =>
       Object.assign(v, { data: JSON.parse(v.data) }),
     );
+    for (const run of data.runs)
+      run.presence = run.presence ? JSON.parse(run.presence) : null;
     setDb(data);
   }
   useEffect(() => {
@@ -729,6 +733,15 @@ function App() {
                       <summary>
                         {r.created} UTC · {r.environment}
                       </summary>
+                      {r.mode && (
+                        <p>
+                          {t(
+                            "예약 조회 응답 헤더",
+                            "Reservation response headers",
+                          )}{" "}
+                          · <Headers run={r} t={t} />
+                        </p>
+                      )}
                       {details(find(r.item))}
                     </details>
                   </article>

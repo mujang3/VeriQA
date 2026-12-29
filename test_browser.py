@@ -1,3 +1,4 @@
+import json
 import os
 import socket
 import subprocess
@@ -130,12 +131,26 @@ class Browser(unittest.TestCase):
             click("계획 확정")
             expect(page.locator(".stats")).to_contain_text("1/2 · 50%")
             expect(page.get_by_text("연결된 승인 사례 없음")).to_be_visible()
+
+            def export(fmt):
+                click("시험 보고서")
+                with page.expect_download() as download:
+                    click(fmt+" 저장")
+                text = download.value.path().read_text(encoding="utf-8")
+                click("닫기")
+                self.assertNotIn("sensitive-marker", text)
+                self.assertNotIn("예약됨", text)
+                return text
+
+            initial = json.loads(export("JSON"))
+            self.assertEqual(initial["metrics"]["pass"]["denominator"], 0)
+            self.assertEqual(initial["counts"]["TODO"], 1)
             click("테스트케이스")
             click("결과 기록")
             page.locator('[name="status"]').select_option("FAIL")
             save(actual="예약됨", environment="local")
             click("결함 등록")
-            save(evidence="ref1")
+            save(evidence="sensitive-marker@example.org")
             click("재시험")
             page.locator('[name="status"]').select_option("PASS")
             save(actual="거절됨")
@@ -146,6 +161,15 @@ class Browser(unittest.TestCase):
             page.locator("summary").click()
             expect(page.get_by_text("예약됨")).to_be_visible()
             expect(page.get_by_text("재시험 D-1")).to_be_visible()
+            report = json.loads(export("JSON"))
+            self.assertEqual(report["metrics"]["coverage"], {"numerator": 1, "denominator": 2})
+            self.assertEqual(report["metrics"]["pass"], {"numerator": 1, "denominator": 1})
+            self.assertEqual([r["status"] for r in report["history"]], ["PASS", "FAIL"])
+            self.assertTrue(report["defects"][0]["closed"])
+            html = export("HTML")
+            self.assertIn("1/2 · 50%", html)
+            self.assertIn("FAIL", html)
+            self.assertNotIn("<script", html)
             click("계획 확정")
             expect(page.locator(".stats article").nth(1)).to_contain_text("0/1")
             click("시험 기록")
@@ -154,6 +178,11 @@ class Browser(unittest.TestCase):
             save(actual="다시 예약됨")
             click("추적표")
             expect(page.get_by_text("직전 계획 대비 회귀", exact=False)).to_contain_text("PASS → FAIL · 1")
+            second = json.loads(export("JSON"))
+            self.assertEqual(second["counts"]["FAIL"], 1)
+            self.assertEqual(second["regressions"], [report["cases"][0]["id"]])
+            page.get_by_label("계획", exact=True).select_option("1")
+            self.assertEqual(json.loads(export("JSON")), report)
             browser.close()
 
     def test_automatic(self):
@@ -201,6 +230,12 @@ class Browser(unittest.TestCase):
             click("시험 중지")
             expect(page.get_by_text("ERROR", exact=True)).to_be_visible(timeout=15000)
             self.assertEqual(page.request.get(URL + "/api/evidence/2").status, 404)
+            click("추적표")
+            click("시험 보고서")
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_contain_text("content-type · 있음")
+            expect(dialog).to_contain_text("cache-control · 없음 (검토)")
+            expect(dialog).to_contain_text("#2 · 미관측")
             browser.close()
 
     def test_suggestions(self):
