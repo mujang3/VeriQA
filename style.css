@@ -435,3 +435,10 @@ form label.check {
 article a {
   color: var(--accent);
 }
+.payload {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 14rem;
+  overflow: auto;
+  font-size: 12px;
+}
