@@ -18,7 +18,7 @@ jobs:
           - target: android
             os: ubuntu-latest
           - target: ios
-            os: macos-latest
+            os: macos-15
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
@@ -50,22 +50,22 @@ jobs:
         run: |
           npm install -g appium@3
           appium driver install ${{ matrix.target == 'ios' && 'xcuitest' || 'uiautomator2' }}
+      - if: matrix.target != 'ollama'
+        name: Start local Appium
+        run: |
+          appium --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
+          curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
       - if: matrix.target == 'ios'
         name: Boot iPhone simulator
         run: |
-          udid=$(xcrun simctl list devices available -j | python -c 'import json,sys;print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if "iPhone" in d["name"]))')
+          udid=$(xcrun simctl list devices available -j | python -c 'import json,sys;print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-18" in k for d in v if "iPhone" in d["name"]))')
           xcrun simctl bootstatus "$udid" -b
           echo "VERIQA_IOS_UDID=$udid" >> "$GITHUB_ENV"
       - if: matrix.target == 'android'
         name: Boot Android emulator
         run: bash tools/live-android.sh
-      - if: matrix.target != 'ollama'
-        name: Start Appium
-        run: |
-          appium --address 127.0.0.1 --log-level info > "$RUNNER_TEMP/appium.log" 2>&1 &
-          curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
       - name: Verify integration
         run: python live_check.py ${{ matrix.target }}
       - if: failure() && matrix.target != 'ollama'
         run: |
-          grep -iE 'error|failed|exception' "$RUNNER_TEMP/appium.log" | tail -5 | cut -c1-250 | while read -r line; do echo "::error::$line"; done
+          grep -iE 'error|failed|exception|warn|Appium REST' "$RUNNER_TEMP/appium.log" | tail -8 | cut -c1-250 | while read -r line; do echo "::error::$line"; done
