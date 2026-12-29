@@ -1,3 +1,4 @@
+import proposals
 import time
 from uuid import UUID
 import automation
@@ -271,6 +272,33 @@ def evidence(result: int):
         if not row or not row[0]:
             raise HTTPException(404)
         return Response(row[0], media_type="image/png")
+
+
+def proposal_source(db, pid, req):
+    writable(db, pid)
+    return json.loads(current(db, pid, req, "R")["data"])
+
+
+@app.post("/api/{pid}/preview/{req}")
+def preview(pid: int, req: int, options: proposals.Preview):
+    with database() as db:
+        return proposals.issue(pid, req, proposal_source(db, pid, req), options)
+
+
+@app.post("/api/{pid}/propose/{req}")
+async def propose(pid: int, req: int, grant: proposals.Consent):
+    with database() as db:
+        request = proposals.consume(pid, req, proposal_source(db, pid, req), grant)
+    cases = await proposals.propose(req, request)
+    with database() as db:
+        proposal_source(db, pid, req)
+        ids = []
+        for case in cases:
+            data = dict(kind="C", req=req, priority="P2", **case.model_dump())
+            data["rationale"] = request["provider"] + " · " + data["rationale"]
+            ids.append(db.execute("""INSERT INTO revision(project,kind,req,data)
+                VALUES(?,'C',?,?)""", (pid, req, json.dumps(data, ensure_ascii=False))).lastrowid)
+        return ids
 
 
 app.mount("/", StaticFiles(directory="dist", html=True, check_dir=False))

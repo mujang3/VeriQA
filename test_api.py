@@ -171,3 +171,72 @@ class Workflow(unittest.TestCase):
         expired = automation.Scope("api", "1", 0, threading.Event())
         with self.assertRaises(PermissionError):
             expired.consume("GET", expired.query)
+
+    def preview(self, provider="demo", req_id=1):
+        response = self.api.post(f"/api/1/preview/{req_id}", json=dict(provider=provider, lang="ko"))
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_consent(self):
+        with patch("proposals.chat") as chat:
+            token = self.preview()["token"]
+            self.post("1/propose/1", dict(token=token, consent=False), 403)
+            self.post("1/propose/1", dict(token=token, consent=True), 403)
+            token = self.preview()["token"]
+            self.post("1/propose/1", dict(token=token, consent=True, body={}), 422)
+            self.post("1/items", dict(req, previous=1))
+            self.post("1/propose/1", dict(token=token, consent=True), 409)
+            chat.assert_not_awaited()
+
+    def test_provider_contract(self):
+        import json
+        import httpx
+        from proposals import sample
+        from unittest.mock import AsyncMock
+        self.post("1/items", dict(req, title="user@example.org", acceptance="token=hidden"))
+        for provider in ["openai", "ollama"]:
+            with self.subTest(provider=provider), patch.dict(os.environ, {
+                "VERIQA_OPENAI_KEY": "fake-test-value",
+                "VERIQA_OPENAI_MODEL": "model-a", "VERIQA_OLLAMA_MODEL": "model-b",
+            }):
+                preview = self.preview(provider, 3)
+                for sensitive in ("hidden", "user@example.org", "fake-test-value"):
+                    self.assertNotIn(sensitive, str(preview))
+                message = dict(content=sample(preview["body"]))
+                body = {"message": message} if provider == "ollama" else {"choices": [{"message": message}]}
+                response = httpx.Response(200, stream=httpx.ByteStream(json.dumps(body).encode()))
+                async def reply(request):
+                    self.assertEqual(str(request.url), preview["destination"])
+                    self.assertEqual(json.loads(request.content), preview["body"])
+                    self.assertEqual("authorization" in request.headers, provider == "openai")
+                    response.request = request
+                    return response
+                with patch.object(httpx.AsyncHTTPTransport, "handle_async_request",
+                                  new=AsyncMock(side_effect=reply)) as send:
+                    consent = dict(token=preview["token"], consent=True)
+                    self.post("1/propose/3", consent)
+                    self.post("1/propose/3", consent, 403)
+                    send.assert_awaited_once()
+                draft = self.api.get("/api").json()["items"][0]
+                self.assertFalse(draft["approved"])
+                self.assertEqual(draft["req"], 3)
+                self.post(f"1/run/{draft['id']}", result, 409)
+
+    def test_invalid_proposals(self):
+        import json
+        from proposals import sample
+        valid = json.loads(sample(self.preview()["body"]))
+        row = valid["cases"][0]
+        for data in ["not json", "X"*65537, json.dumps(dict(valid, requirement=30)),
+                     json.dumps(dict(valid, cases=[row, dict(row, execute=True)])),
+                     json.dumps(dict(valid, cases=[dict(row, title="sk-fake")]))]:
+            with patch("proposals.chat", return_value=data):
+                self.post("1/propose/1", dict(token=self.preview()["token"], consent=True), 502)
+        self.assertEqual(len(self.api.get("/api").json()["items"]), 2)
+
+    def test_changed_model(self):
+        with patch.dict(os.environ, VERIQA_OLLAMA_MODEL="local"), patch("proposals.chat") as chat:
+            token = self.preview("ollama")["token"]
+            os.environ["VERIQA_OLLAMA_MODEL"] = "other"
+            self.post("1/propose/1", dict(token=token, consent=True), 409)
+            chat.assert_not_awaited()
