@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 TARGET = "demo://reservation"
 ORIGIN = "https://reservation.invalid"
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS header_observation (
+    result INTEGER PRIMARY KEY REFERENCES result, presence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS grant_log (token TEXT PRIMARY KEY, item INTEGER REFERENCES revision, mode TEXT, expires INTEGER, capture INTEGER);
 CREATE TABLE IF NOT EXISTS automation (
     result INTEGER PRIMARY KEY REFERENCES result, token TEXT UNIQUE,
@@ -65,12 +67,21 @@ def authorize(grant, target, data):
     return value, expected[data["expected"]]
 
 
+OBSERVED_HEADERS = ("content-type", "cache-control", "x-content-type-options")
+
+
+def observe(response):
+    """Persist presence only. Do not retain header values or issue another request."""
+    return {name: name in response.headers for name in OBSERVED_HEADERS}
+
+
 class Scope:
     def __init__(self, mode, value, expires, stop):
         self.query = f"{ORIGIN}/availability?guests={value}"
         self.pending = ([ORIGIN + "/"] if mode == "web" else []) + [self.query]
         self.expires = expires
         self.stop = stop
+        self.presence = None
 
     def check(self):
         if self.stop.is_set() or time.time() >= self.expires:
@@ -88,6 +99,7 @@ async def execute(mode, value, capture, scope):
         if mode == "api":
             scope.consume("GET", scope.query)
             response = await client.get(scope.query)
+            scope.presence = observe(response)
             return response.raise_for_status().json()["decision"], None
 
         from playwright.async_api import async_playwright
@@ -109,6 +121,7 @@ async def execute(mode, value, capture, scope):
                         return
                     if url == scope.query:
                         response = await client.get(url)
+                        scope.presence = observe(response)
                         await route.fulfill(json=response.raise_for_status().json())
                     else:
                         await route.fulfill(content_type="text/html", body=HTML)
@@ -147,11 +160,11 @@ def worker(pipe, stop, grant, value):
     try:
         scope = Scope(grant.mode, value, grant.expires, stop)
         decision, image = asyncio.run(supervise(grant.mode, value, grant.capture, scope))
-        pipe.send((decision, image))
+        pipe.send((decision, image, scope.presence))
     except PermissionError:
-        pipe.send(("BLOCKED", None))
+        pipe.send(("BLOCKED", None, None))
     except Exception:
-        pipe.send(("Runner error", None))
+        pipe.send(("Runner error", None, None))
     finally:
         pipe.close()
 
@@ -192,7 +205,7 @@ def launch(pid, grant, value, expected):
                 if stop.is_set():
                     decision, image = "Stopped or timed out", None
                 else:
-                    decision, image = reader.recv()
+                    decision, image, presence = reader.recv()
             except EOFError:
                 decision, image = "Runner error", None
             finally:
@@ -205,9 +218,9 @@ def launch(pid, grant, value, expected):
         with _guard:
             del _active[key]
     if stop.is_set():
-        return "ERROR", "Stopped or timed out", None
+        return "ERROR", "Stopped or timed out", None, None
     if decision == "BLOCKED" or time.time() >= grant.expires:
-        return "BLOCKED", "Scope expired or denied", None
+        return "BLOCKED", "Scope expired or denied", None, None
     if decision not in ("Accept", "Reject"):
-        return "ERROR", "Runner error", None
-    return ("PASS" if decision == expected else "FAIL"), decision, image
+        return "ERROR", "Runner error", None, None
+    return ("PASS" if decision == expected else "FAIL"), decision, image, presence
