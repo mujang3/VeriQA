@@ -1,3 +1,5 @@
+import json
+from phase2 import Bounds, Report, SCHEMA, link_result, snapshot
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -49,6 +51,7 @@ def database():
                     id INTEGER PRIMARY KEY, item INTEGER REFERENCES revision,
                     status TEXT, actual TEXT, environment TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
             """)
+            db.executescript(SCHEMA)
             yield db
     finally:
         db.close()
@@ -85,6 +88,7 @@ class Case(Input):
 
 
 class Result(Input):
+    defect: int | None = None
     status: Literal["PASS", "FAIL", "BLOCKED", "SKIPPED", "ERROR"]
     actual: str = Field(min_length=1)
     environment: str = ""
@@ -112,7 +116,11 @@ def read():
         return {
             "projects": db.execute("SELECT * FROM project ORDER BY id DESC").fetchall(),
             "items": db.execute("SELECT * FROM revision ORDER BY id DESC").fetchall(),
-            "runs": db.execute("SELECT * FROM result ORDER BY id DESC").fetchall(),
+            "runs": db.execute("""SELECT r.*,o.plan,o.defect FROM result r
+                LEFT JOIN observation o ON r.id=o.result ORDER BY r.id DESC""").fetchall(),
+            "plans": db.execute("SELECT * FROM plan ORDER BY id DESC").fetchall(),
+            "scope": db.execute("SELECT * FROM scope").fetchall(),
+            "defects": db.execute("SELECT * FROM defect ORDER BY id DESC").fetchall(),
         }
 
 
@@ -158,8 +166,56 @@ def run(pid: int, item: int, body: Result):
         current(db, pid, case["req"], "R")
         if not case["approved"]:
             raise HTTPException(409)
-        return db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
+        result = db.execute("INSERT INTO result(item,status,actual,environment) VALUES(?,?,?,?)",
                           (item, body.status, body.actual, body.environment)).lastrowid
+
+
+        link_result(db, pid, item, result, body.defect)
+        return result
+
+@app.post("/api/{pid}/generate/{req}")
+def generate(pid: int, req: int, body: Bounds):
+    with database() as db:
+        writable(db, pid)
+        title = Requirement.model_validate_json(current(db, pid, req, "R")["data"]).title
+        created = []
+        for draft in body.drafts(req, title):
+            payload = json.dumps(draft, ensure_ascii=False)
+            if not db.execute("SELECT 1 FROM revision WHERE req=? AND data=?", (req, payload)).fetchone():
+                created.append(db.execute("""INSERT INTO revision(project,kind,req,data)
+                    VALUES(?,'C',?,?)""", (pid, req, payload)).lastrowid)
+        return created
+
+
+@app.post("/api/{pid}/plans")
+def freeze(pid: int):
+    with database() as db:
+        writable(db, pid)
+        return snapshot(db, pid)
+
+
+@app.post("/api/{pid}/failures/{failure}")
+def report(pid: int, failure: int, body: Report):
+    with database() as db:
+        writable(db, pid)
+        inserted = db.execute("""INSERT OR IGNORE INTO defect(failure,severity,reproduction,evidence)
+            SELECT r.id,?,?,? FROM result r JOIN revision i ON r.item=i.id
+            WHERE r.id=? AND i.project=? AND r.status='FAIL'""",
+                              (body.severity, body.reproduction, body.evidence, failure, pid))
+        if not inserted.rowcount:
+            raise HTTPException(409)
+        return inserted.lastrowid
+
+
+@app.post("/api/{pid}/close/{defect}")
+def close(pid: int, defect: int):
+    with database() as db:
+        writable(db, pid)
+        if not db.execute("""UPDATE defect SET closed=CURRENT_TIMESTAMP WHERE id=? AND closed IS NULL
+            AND (SELECT r.status FROM observation o JOIN result r ON r.id=o.result
+                 JOIN revision i ON r.item=i.id WHERE o.defect=? AND i.project=?
+                 ORDER BY r.id DESC LIMIT 1)='PASS'""", (defect, defect, pid)).rowcount:
+            raise HTTPException(409)
 
 
 app.mount("/", StaticFiles(directory="dist", html=True, check_dir=False))

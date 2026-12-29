@@ -61,3 +61,51 @@ class Workflow(unittest.TestCase):
         self.post("1/items", dict(case, req=1, expected=" "), 422)
         for headers in [{"Origin": "https://example.org"}, {"X-VeriQA": ""}, {"Host": "example.org"}]:
             self.assertEqual(self.api.post("/api/projects", headers=headers).status_code, 403)
+
+    def test_boundaries(self):
+        for low, high in [(6, 1), (1.5, 2), (True, 1)]:
+            self.post("1/generate/1", dict(low=low, high=high), 422)
+        self.post("1/generate/1", dict(low=1, high=6))
+        self.post("1/generate/1", dict(low=1, high=6))
+        import json
+        items = self.api.get("/api").json()["items"][:-2]
+        drafts = [json.loads(i["data"]) for i in reversed(items)]
+        self.assertEqual([d["inputs"] for d in drafts], list("012567"))
+        self.assertEqual([d["expected"] for d in drafts], ["거절"] + ["허용"] * 4 + ["거절"])
+        self.assertFalse(any(i["approved"] for i in items))
+        self.post("1/generate/1", dict(low=3, high=3))
+        rows = self.api.get("/api").json()["items"]
+        self.assertEqual(len(rows), 11)
+        self.assertIn("min+0, max+0", json.loads(rows[1]["data"])["rationale"])
+
+    def test_snapshot(self):
+        self.post("1/plans", None, 409)
+        self.post("1/approve/2")
+        self.post("1/items", dict(req, title="취소"))
+        self.post("1/plans")
+        self.post("1/run/2", result)
+        self.post("1/items", dict(req, previous=1))
+        data = self.api.get("/api").json()
+        self.assertEqual({v["item"] for v in data["scope"]}, {1, 2, 3})
+        self.assertEqual(data["runs"][0]["plan"], 1)
+
+    def test_retest(self):
+        report = dict(severity="S1", reproduction="7명")
+        self.post("1/approve/2")
+        self.post("1/plans")
+        self.post("1/run/2", result)
+        self.post("projects", dict(name="B"))
+        self.post("2/failures/1", report, 409)
+        self.post("1/failures/1", report)
+        self.post("1/failures/1", report, 409)
+        self.post("1/close/1", None, 409)
+        self.post("1/plans")
+        self.post("1/run/2", dict(result, defect=99), 409)
+        self.post("1/run/2", dict(status="PASS", actual="거절", defect=1))
+        self.post("1/failures/2", report, 409)
+        self.post("2/close/1", None, 409)
+        self.post("1/close/1")
+        self.post("1/run/2", dict(result, defect=1), 409)
+        data = self.api.get("/api").json()
+        self.assertEqual([r["plan"] for r in data["runs"]], [1, 1])
+        self.assertTrue(data["defects"][0]["closed"])
