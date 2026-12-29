@@ -9,6 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
+import mobile
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, StrictBool
 
@@ -48,8 +49,8 @@ document.querySelector('button').onclick=async()=>{
 class Grant(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: UUID
-    mode: Literal["api", "web"]
-    target: Literal["demo://reservation"]
+    mode: Literal["api", "web", "android-mock", "ios-mock", "android-appium", "ios-appium"]
+    target: Literal["demo://reservation", "appium://android/reservation", "appium://ios/reservation"]
     consent: StrictBool
     capture: StrictBool = False
     expires: int
@@ -57,7 +58,14 @@ class Grant(BaseModel):
 
 def authorize(grant, target, data):
     now = time.time()
-    if (not grant.consent or target != TARGET or not now < grant.expires <= now + 90
+    required = TARGET
+    if grant.mode.endswith("-appium"):
+        required = "appium://" + grant.mode.split("-")[0] + "/reservation"
+        try:
+            mobile.device(grant.mode)
+        except PermissionError:
+            raise HTTPException(403) from None
+    if (not grant.consent or target != required or grant.target != target or not now < grant.expires <= now + 90
             or (grant.capture and grant.mode != "web")):
         raise HTTPException(403)
     value = data.get("inputs", "")
@@ -95,6 +103,8 @@ class Scope:
 
 
 async def execute(mode, value, capture, scope):
+    if mode in mobile.MODES:
+        return await mobile.run(mode, value, scope)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=fixture), trust_env=False) as client:
         if mode == "api":
             scope.consume("GET", scope.query)
