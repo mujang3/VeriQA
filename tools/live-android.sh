@@ -22,6 +22,9 @@ for i in {1..120}; do
   sleep 3
 done
 adb shell input keyevent 82
+sleep 15
+adb -s emulator-5554 wait-for-device
+adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1
 version=$(adb shell dumpsys package com.android.chrome | awk -F= '/versionName=/{v=$2} END{print v}' | tr -d '\r')
 if [[ ! "$version" =~ ^[0-9]+\. ]]; then
   echo "::error::No Chrome browser on this image"

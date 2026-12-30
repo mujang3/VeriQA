@@ -55,7 +55,7 @@ jobs:
         run: |
           caps='{}'
           if [[ "${{ matrix.target }}" == ios ]]; then
-            caps=$(printf '{"appium:usePrebuiltWDA":true,"appium:derivedDataPath":"%s/wda","appium:wdaLaunchTimeout":110000}' "$RUNNER_TEMP")
+            caps='{"appium:webDriverAgentUrl":"http://127.0.0.1:8100"}'
           fi
           appium --default-capabilities "$caps" --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
           curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
@@ -70,11 +70,20 @@ jobs:
         run: |
           project=$(find "$HOME/.appium/node_modules" -name WebDriverAgent.xcodeproj -print -quit)
           test -n "$project"
-          xcodebuild -quiet build-for-testing -project "$project" -scheme WebDriverAgentRunner -derivedDataPath "$RUNNER_TEMP/wda" -destination "platform=iOS Simulator,id=$VERIQA_IOS_UDID"
+          xcodebuild build-for-testing test-without-building -project "$project" -scheme WebDriverAgentRunner -destination "platform=iOS Simulator,id=$VERIQA_IOS_UDID" > "$RUNNER_TEMP/wda.log" 2>&1 &
+          pid=$!
+          for i in {1..150}; do
+            if curl --max-time 3 -fs http://127.0.0.1:8100/status >/dev/null; then python live_check.py ios; exit 0; fi
+            kill -0 "$pid" || break
+            sleep 4
+          done
+          tail -8 "$RUNNER_TEMP/wda.log" | cut -c1-200 | while read -r line; do echo "::error::$line"; done
+          exit 1
       - if: matrix.target == 'android'
         name: Boot Android emulator
         run: bash tools/live-android.sh
       - name: Verify integration
+        if: matrix.target != 'ios'
         run: python live_check.py ${{ matrix.target }}
       - if: failure() && matrix.target != 'ollama'
         run: |
