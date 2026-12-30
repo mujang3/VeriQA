@@ -49,7 +49,7 @@ jobs:
         name: Install Appium
         run: |
           npm install -g appium@3
-          appium driver install ${{ matrix.target == 'ios' && 'safari@6.1.2' || 'uiautomator2' }}
+          appium driver install ${{ matrix.target == 'ios' && '--source=npm appium-safari-driver@5.0.11' || 'uiautomator2' }}
       - if: matrix.target != 'ollama'
         name: Start local Appium
         run: |
