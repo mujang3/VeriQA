@@ -345,6 +345,30 @@ class MobileContract(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(len(calls), 9)
                     self.assertTrue(fixture.closed)
 
+    async def test_delayed_mobile_decision(self):
+        import threading
+        import time
+        import automation
+        import mobile
+
+        class Delayed(mobile.Fixture):
+            reads = 0
+
+            def __call__(self, request):
+                import httpx
+                if request.url.path.endswith("/text"):
+                    self.reads += 1
+                    if self.reads == 1:
+                        return httpx.Response(200, json={"value": ""})
+                return super().__call__(request)
+
+        fixture = Delayed()
+        scope = automation.Scope("ios-mock", "7", time.time()+10, threading.Event())
+        with patch.object(mobile, "Fixture", return_value=fixture):
+            self.assertEqual(await mobile.run("ios-mock", "7", scope), ("Reject", None))
+        self.assertEqual(fixture.reads, 2)
+        self.assertTrue(fixture.closed)
+
     async def test_mismatched_device(self):
         import threading
         import time
