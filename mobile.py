@@ -116,5 +116,5 @@ async def run(mode, value, scope):
             return await command("GET", output + "/text"), None
         finally:
             # Only teardown is permitted after revocation.
-            response = await client.delete(root, timeout=2)
+            response = await client.delete(root, timeout=20)
             response.raise_for_status()
