@@ -90,6 +90,12 @@ jobs:
         run: bash tools/live-android.sh
       - name: Verify integration
         run: python live_check.py ${{ matrix.target }}
+      - if: matrix.target == 'android'
+        name: Verify VeriQA onboarding in emulator Chrome
+        run: |
+          npm ci
+          npm run build
+          python tools/live-ui.py android
       - if: failure() && matrix.target != 'ollama'
         run: |
           grep -iE 'error|failed|exception|warn|Appium REST' "$RUNNER_TEMP/appium.log" | tail -8 | cut -c1-250 | while read -r line; do echo "::error::$line"; done

@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory() as scratch:
             url = "http://127.0.0.1:8000/"
             if sys.argv[1] == "ios":
                 subprocess.run(["xcrun", "simctl", "openurl", os.environ["VERIQA_IOS_UDID"], url], check=True)
+            elif sys.argv[1] == "android":
+                adb = ["adb", "-s", "emulator-5554"]
+                subprocess.run(adb + ["reverse", "tcp:8000", "tcp:8000"], check=True)
+                try:
+                    subprocess.run(adb + ["shell", "am", "start", "-a", "android.intent.action.VIEW",
+                                          "-d", url, "com.android.chrome"], check=True)
+                    wait_for("GET /probe.js?passed HTTP", 90)
+                finally:
+                    subprocess.run(adb + ["reverse", "--remove", "tcp:8000"], check=True)
             elif sys.argv[1] == "chromium":
                 from playwright.sync_api import sync_playwright
                 with sync_playwright() as pw:
@@ -46,7 +55,8 @@ with tempfile.TemporaryDirectory() as scratch:
                     browser.close()
             else:
                 raise ValueError("Unsupported target")
-            wait_for("GET /probe.js?passed HTTP", 90)
+            if sys.argv[1] == "ios":
+                wait_for("GET /probe.js?passed HTTP", 90)
         finally:
             proc.terminate()
             proc.wait(timeout=15)

@@ -36,3 +36,5 @@ GitHub Actions의 [Live integration](https://github.com/mujang3/VeriQA/actions/w
 
 - ollama 작업은 로컬 모델 qwen2.5:1.5b로 제안을 생성하고 API가 미승인 초안으로 저장하는지 확인한다. 생성 문장의 품질은 별도로 검토한다.
 - android와 ios 작업은 각각 에뮬레이터의 Chrome과 시뮬레이터의 Safari에서 Appium으로 6명 허용, 7명 거절, 세션 생성 후 중단을 확인한다. 실물 기기 및 네이티브 앱은 검사 범위에서 제외한다.
+
+Q11 모바일 UI 검사는 임시 DB와 빌드 복사본에서만 실행한다. Android 에뮬레이터의 Chrome과 iPhone 시뮬레이터의 Safari에서 실습 프로젝트를 만들고 사례 6개, 요약 수치 1·6·0·0과 가로 넘침 여부를 확인한다. 복사본에 추가한 검사 스크립트가 DOM 클릭을 수행하므로 실제 손가락 입력이나 Appium 세션 검증을 대체하지 않는다. Android의 임시 포트 연결은 검사 직후 해제한다.
