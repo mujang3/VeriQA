@@ -309,7 +309,7 @@ class MobileContract(unittest.IsolatedAsyncioTestCase):
         import mobile
         import httpx
         import automation
-        for platform, driver in [("android", "UiAutomator2"), ("ios", "XCUITest")]:
+        for platform, driver in [("android", "UiAutomator2"), ("ios", "XCUITest"), ("ios", "Safari")]:
             for interrupt in (False, True):
                 stop = threading.Event()
                 mode = platform + "-appium"
@@ -329,11 +329,21 @@ class MobileContract(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(caps["appium:fullReset"])
                     if interrupt and request.url.path.endswith("/url"):
                         stop.set()
+                    if driver == "Safari" and request.url.path.endswith("/execute/sync"):
+                        body = json.loads(request.content)
+                        self.assertEqual(body["args"], [mobile.URL, {mobile.ELEMENT: "check"}])
+                        self.assertIn("location.href !== arguments[0]", body["script"])
+                        self.assertEqual(fixture.guests, 6)
+                        return httpx.Response(200, json={"value": None})
+                    if driver == "Safari" and request.url.path.endswith("/property/textContent"):
+                        self.assertEqual(calls[-3], "/session/demo/execute/sync")
+                        return httpx.Response(200, json={"value": "Accept"})
                     response = fixture(request)
                     response.request = request
                     return response
 
-                with patch.dict(os.environ, {f"VERIQA_{platform.upper()}_UDID": "test-01"}), patch.object(
+                with patch.dict(os.environ, {f"VERIQA_{platform.upper()}_UDID": "test-01",
+                                             "VERIQA_IOS_SIMULATOR_SAFARI": "1" if driver == "Safari" else "0"}), patch.object(
                     httpx.AsyncHTTPTransport, "handle_async_request", side_effect=transport
                 ):
                     if interrupt:
