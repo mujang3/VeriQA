@@ -121,7 +121,15 @@ async def run(mode, value, scope):
             guests = await element("guests")
             await command("POST", guests + "/value", {"text": value, "value": list(value)})
             check = await element("check")
-            await command("POST", check + "/click", {})
+            if expected["appium:automationName"] == "Safari":
+                # SafariDriver can acknowledge a tap while dismissing the keyboard.
+                # Only activate the previously located button on the bundled page.
+                await command("POST", root + "/execute/sync", {
+                    "script": "if(location.href !== arguments[0]) throw Error(); arguments[1].click();",
+                    "args": [URL, {ELEMENT: check.rsplit("/", 1)[1]}],
+                })
+            else:
+                await command("POST", check + "/click", {})
             output = await element("decision")
             # Mobile Safari may acknowledge a tap before dispatching the click.
             field = "/property/textContent" if expected["appium:automationName"] == "Safari" else "/text"
