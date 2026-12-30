@@ -55,7 +55,7 @@ jobs:
         run: |
           caps='{}'
           if [[ "${{ matrix.target }}" == ios ]]; then
-            caps='{"appium:usePreinstalledWDA":true}'
+            caps='{"appium:usePreinstalledWDA":true,"appium:webviewConnectTimeout":60000,"appium:webviewConnectRetries":60,"appium:safariInitialUrl":"about:blank"}'
           fi
           appium --default-capabilities "$caps" --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
           curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
