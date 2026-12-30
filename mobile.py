@@ -119,9 +119,20 @@ async def run(mode, value, scope):
                     raise PermissionError
             await command("POST", root + "/url", {"url": URL})
             guests = await element("guests")
-            await command("POST", guests + "/value", {"text": value, "value": list(value)})
+            safari_sim = expected["appium:automationName"] == "Safari"
+            if safari_sim:
+                entered = await command("POST", root + "/execute/sync", {
+                    "script": ("if(location.href !== arguments[0]) throw Error(); "
+                               "const input=arguments[1]; input.value=arguments[2]; "
+                               "input.dispatchEvent(new Event('input',{bubbles:true})); return input.value;"),
+                    "args": [URL, {ELEMENT: guests.rsplit("/", 1)[1]}, value],
+                })
+                if entered != value:
+                    raise ValueError("Simulator input mismatch")
+            else:
+                await command("POST", guests + "/value", {"text": value, "value": list(value)})
             check = await element("check")
-            if expected["appium:automationName"] == "Safari":
+            if safari_sim:
                 # SafariDriver can acknowledge a tap while dismissing the keyboard.
                 # Only activate the previously located button on the bundled page.
                 await command("POST", root + "/execute/sync", {
@@ -132,7 +143,7 @@ async def run(mode, value, scope):
                 await command("POST", check + "/click", {})
             output = await element("decision")
             # Mobile Safari may acknowledge a tap before dispatching the click.
-            field = "/property/textContent" if expected["appium:automationName"] == "Safari" else "/text"
+            field = "/property/textContent" if safari_sim else "/text"
             for attempt in range(21):
                 decision = await command("GET", output + field)
                 if decision or attempt == 20:

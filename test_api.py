@@ -331,6 +331,11 @@ class MobileContract(unittest.IsolatedAsyncioTestCase):
                         stop.set()
                     if driver == "Safari" and request.url.path.endswith("/execute/sync"):
                         body = json.loads(request.content)
+                        if len(body["args"]) == 3:
+                            self.assertEqual(body["args"], [mobile.URL, {mobile.ELEMENT: "guests"}, "6"])
+                            self.assertIn("location.href !== arguments[0]", body["script"])
+                            fixture.guests = int(body["args"][2])
+                            return httpx.Response(200, json={"value": body["args"][2]})
                         self.assertEqual(body["args"], [mobile.URL, {mobile.ELEMENT: "check"}])
                         self.assertIn("location.href !== arguments[0]", body["script"])
                         self.assertEqual(fixture.guests, 6)
