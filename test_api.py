@@ -255,6 +255,15 @@ class Workflow(unittest.TestCase):
         self.post("1/run/2", result)
         self.assertIsNone(self.api.get("/api").json()["runs"][0]["presence"])
 
+    def test_safari_simulator_binding(self):
+        import mobile
+        with patch.dict("os.environ", VERIQA_IOS_UDID="test-device", VERIQA_IOS_SIMULATOR_SAFARI="1"):
+            caps = mobile.capabilities("ios-appium")
+            self.assertEqual(caps["appium:automationName"], "Safari")
+            self.assertIs(caps["safari:useSimulator"], True)
+            self.assertEqual(caps["safari:deviceUDID"], "test-device")
+            self.assertNotIn("safari:deviceUDID", mobile.capabilities("ios-mock"))
+
     def test_mobile_mock_results(self):
         self.post("projects?pid=1", dict(name="A", target="demo://reservation"))
         import time

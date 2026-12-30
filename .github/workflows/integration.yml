@@ -49,23 +49,19 @@ jobs:
         name: Install Appium
         run: |
           npm install -g appium@3
-          appium driver install ${{ matrix.target == 'ios' && 'xcuitest' || 'uiautomator2' }}
+          appium driver install ${{ matrix.target == 'ios' && 'safari@6.1.2' || 'uiautomator2' }}
       - if: matrix.target != 'ollama'
         name: Start local Appium
         run: |
-          caps='{}'
-          if [[ "${{ matrix.target }}" == ios ]]; then
-            caps='{"appium:usePreinstalledWDA":true,"appium:webviewConnectTimeout":25000,"appium:webviewConnectRetries":8,"appium:includeSafariInWebviews":true}'
-          fi
-          appium --default-capabilities "$caps" --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
+          appium --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
           curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
       - if: matrix.target == 'ios'
         name: Boot iPhone simulator
         run: |
           udid=$(xcrun simctl list devices available -j | python -c 'import json,sys;print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-18" in k for d in v if "iPhone" in d["name"]))')
           xcrun simctl bootstatus "$udid" -b
-          xcrun simctl spawn "$udid" defaults write com.apple.webinspectord RemoteInspectorEnabled -bool true
-          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
+          sudo safaridriver --enable
+          echo 'VERIQA_IOS_SIMULATOR_SAFARI=1' >> "$GITHUB_ENV"
           echo "VERIQA_IOS_UDID=$udid" >> "$GITHUB_ENV"
       - if: matrix.target == 'ios'
         name: Check reservation page in Simulator Safari
@@ -76,15 +72,6 @@ jobs:
           npm ci
           npm run build
           python tools/live-ui.py ios
-      - if: matrix.target == 'ios'
-        name: Build WebDriverAgent before starting the session clock
-        run: |
-          project=$(find "$HOME/.appium/node_modules" -name WebDriverAgent.xcodeproj -print -quit)
-          test -n "$project"
-          xcodebuild -quiet build-for-testing -project "$project" -scheme WebDriverAgentRunner -derivedDataPath "$RUNNER_TEMP/wda" -destination "platform=iOS Simulator,id=$VERIQA_IOS_UDID"
-          runner=$(find "$RUNNER_TEMP/wda/Build/Products" -name WebDriverAgentRunner-Runner.app -print -quit)
-          test -n "$runner"
-          xcrun simctl install "$VERIQA_IOS_UDID" "$runner"
       - if: matrix.target == 'android'
         name: Boot Android emulator
         run: bash tools/live-android.sh

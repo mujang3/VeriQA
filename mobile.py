@@ -41,6 +41,9 @@ def capabilities(mode):
     caps = {"platformName": platform, "browserName": browser, "appium:automationName": driver,
             "appium:udid": device(mode), "appium:noReset": True, "appium:fullReset": False,
             "appium:newCommandTimeout": 45}
+    if mode == "ios-appium" and os.getenv("VERIQA_IOS_SIMULATOR_SAFARI") == "1":
+        caps.update({"appium:automationName": "Safari", "safari:useSimulator": True,
+                     "safari:deviceUDID": caps["appium:udid"]})
     if mode == "android-appium" and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("VERIQA_CI_DRIVER"):
         caps["appium:chromedriverExecutable"] = os.environ["VERIQA_CI_DRIVER"]
     return caps
@@ -104,7 +107,7 @@ async def run(mode, value, scope):
             for key in ("platformName", "browserName"):
                 if caps[key].lower() != expected[key].lower():
                     raise PermissionError
-            for key in ("appium:udid", "udid", "deviceUDID"):
+            for key in ("appium:udid", "udid", "deviceUDID", "safari:deviceUDID"):
                 if key in caps and caps[key] != expected["appium:udid"]:
                     raise PermissionError
             await command("POST", root + "/url", {"url": URL})
