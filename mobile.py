@@ -14,9 +14,15 @@ PLATFORMS = {
     "ios": ("iOS", "XCUITest", "Safari"),
 }
 MODES = {f"{os_name}-{kind}" for os_name in PLATFORMS for kind in ("mock", "appium")}
-PAGE = """<!doctype html><meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
-<label>Guests <input id="guests"></label><button id="check">Check</button>
+PAGE = """<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+body {font: 18px system-ui; padding: 12px}
+input,button,output {display:block; font:inherit; margin:12px 0; min-height:48px}
+input,button {box-sizing:border-box; width:100%}
+</style>
+<label>Guests <input id="guests" inputmode="numeric"></label>
+<button id="check">Check</button>
 <output id="decision"></output>
 <script>
 document.querySelector('#check').onclick=()=>{
@@ -118,8 +124,9 @@ async def run(mode, value, scope):
             await command("POST", check + "/click", {})
             output = await element("decision")
             # Mobile Safari may acknowledge a tap before dispatching the click.
+            field = "/property/textContent" if expected["appium:automationName"] == "Safari" else "/text"
             for attempt in range(21):
-                decision = await command("GET", output + "/text")
+                decision = await command("GET", output + field)
                 if decision or attempt == 20:
                     return decision, None
                 await asyncio.sleep(0.1)
