@@ -141,7 +141,7 @@ async def chat(request):
     headers = {"Content-Type": "application/json", "Accept-Encoding": "identity"}
     if provider == "openai":
         headers["Authorization"] = "Bearer " + os.environ["VERIQA_OPENAI_KEY"]
-    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=40) as client:
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=115 if provider == "ollama" else 40) as client:
         async with client.stream("POST", request["destination"], headers=headers,
                                  content=encode(request["body"])) as response:
             response.raise_for_status()
@@ -161,7 +161,7 @@ async def chat(request):
 
 async def propose(req, request):
     try:
-        raw = await asyncio.wait_for(chat(request), timeout=45)
+        raw = await asyncio.wait_for(chat(request), timeout=120 if request["provider"] == "ollama" else 45)
         if not isinstance(raw, str) or len(raw.encode()) > MAX_BYTES:
             raise ValueError
         batch = Batch.model_validate_json(raw)

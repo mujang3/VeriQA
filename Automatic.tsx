@@ -49,7 +49,7 @@ export function Automatic({ item, target, t, done }: Props) {
             token: id,
             target,
             mode,
-            expires: Math.floor(Date.now() / 1000) + 60,
+            expires: Math.floor(Date.now() / 1000) + (live ? 210 : 60),
             consent: data.has("consent"),
             capture: web && data.has("capture"),
           }),
@@ -195,7 +195,10 @@ export function Automatic({ item, target, t, done }: Props) {
                       : (web ? "GET / → " : "") +
                         "GET /availability?guests=" +
                         item.data.inputs}{" "}
-                  · {t("제한 시간 30초", "30s timeout")}
+                  ·{" "}
+                  {live
+                    ? t("제한 시간 180초", "180s timeout")
+                    : t("제한 시간 30초", "30s timeout")}
                 </p>
                 {web && (
                   <label className="check">

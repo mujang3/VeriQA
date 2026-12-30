@@ -39,7 +39,7 @@ async def device(platform):
     import automation
     mode = platform + "-appium"
     for value, expected in [("6", "Accept"), ("7", "Reject")]:
-        scope = automation.Scope(mode, value, time.time()+120, threading.Event())
+        scope = automation.Scope(mode, value, time.time()+180, threading.Event())
         outcome = await mobile.run(mode, value, scope)
         assert outcome == (expected, None), "Unexpected decision"
         print(platform, value, expected)
@@ -50,7 +50,7 @@ async def device(platform):
             self.stop.set()
 
     try:
-        await mobile.run(mode, "1", StopAfterSession(mode, "1", time.time()+120, threading.Event()))
+        await mobile.run(mode, "1", StopAfterSession(mode, "1", time.time()+180, threading.Event()))
     except PermissionError:
         return
     raise AssertionError("Cancellation ignored")
@@ -66,4 +66,9 @@ if __name__ == "__main__":
             asyncio.run(device(sys.argv[1]))
     except httpx.HTTPStatusError as exc:
         print(f"::error::HTTP {exc.response.status_code} at {exc.request.url.path.split('/')[-1]}")
+        raise
+    except Exception as exc:
+        import traceback
+        frames = traceback.extract_tb(exc.__traceback__)
+        print(f"::error::{type(exc).__name__} " + " ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in frames[:7]))
         raise

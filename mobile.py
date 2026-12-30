@@ -38,9 +38,12 @@ def device(mode):
 
 def capabilities(mode):
     platform, driver, browser = PLATFORMS[mode.split("-")[0]]
-    return {"platformName": platform, "browserName": browser, "appium:automationName": driver,
+    caps = {"platformName": platform, "browserName": browser, "appium:automationName": driver,
             "appium:udid": device(mode), "appium:noReset": True, "appium:fullReset": False,
             "appium:newCommandTimeout": 45}
+    if mode == "android-appium" and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("VERIQA_CI_DRIVER"):
+        caps["appium:chromedriverExecutable"] = os.environ["VERIQA_CI_DRIVER"]
+    return caps
 
 
 class Fixture:
@@ -85,7 +88,7 @@ async def run(mode, value, scope):
                                  follow_redirects=False, timeout=20) as client:
         async def command(method, path, data=None):
             scope.check()
-            response = await client.request(method, path, json=data)
+            response = await client.request(method, path, json=data, timeout=145 if path == "/session" else 20)
             return response.raise_for_status().json()["value"]
 
         session = await command("POST", "/session", {"capabilities": {"alwaysMatch": capabilities(mode)}})

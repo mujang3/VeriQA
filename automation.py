@@ -65,7 +65,7 @@ def authorize(grant, target, data):
             mobile.device(grant.mode)
         except PermissionError:
             raise HTTPException(403) from None
-    if (not grant.consent or target != required or grant.target != target or not now < grant.expires <= now + 90
+    if (not grant.consent or target != required or grant.target != target or not now < grant.expires <= now + (240 if grant.mode.endswith("-appium") else 90)
             or (grant.capture and grant.mode != "web")):
         raise HTTPException(403)
     value = data.get("inputs", "")
@@ -207,7 +207,7 @@ def launch(pid, grant, value, expected):
             proc.start()
             writer.close()
             try:
-                deadline = start + 30
+                deadline = start + (180 if grant.mode.endswith("-appium") else 30)
                 while not reader.poll(0.05):
                     if stop.is_set() or time.monotonic() >= deadline:
                         stop.set()
