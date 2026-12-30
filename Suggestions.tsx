@@ -158,8 +158,8 @@ export function Suggestions({ item, en, done }: Props) {
             {preview && (
               <>
                 <div className="model-summary">
-                  <span>{t("모델", "Model")}</span><strong>{preview.body.model}</strong>
-                  <span>{t("목적지", "Destination")}</span><strong>{preview.destination}</strong>
+                  <span>{t("모델", "Model")}</span><b>{preview.body.model}</b>
+                  <span>{t("목적지", "Destination")}</span><b>{preview.destination}</b>
                 </div>
                 <div className="details">
                   <b>{t("요구사항 데이터", "Requirement data")}</b>
@@ -178,7 +178,7 @@ export function Suggestions({ item, en, done }: Props) {
                   )}
                 </p>
                 <div className="row">
-                  <small>{t("미리보기 유효 시간 3분", "Preview valid for 3 minutes")}</small>
+                  <span>{t("미리보기 유효 시간 3분", "Preview valid for 3 minutes")}</span>
                   <button type="button" disabled={busy} onClick={reset}>
                     {t("다시 설정", "Edit settings")}
                   </button>

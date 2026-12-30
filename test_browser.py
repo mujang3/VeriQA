@@ -264,6 +264,7 @@ class Browser(unittest.TestCase):
             page.locator('[name="provider"]').select_option("demo")
             click("요청 미리보기")
             expect(page.locator(".model-summary")).to_contain_text("sample-v1")
+            expect(page.get_by_text("미리보기 유효 시간 3분")).to_be_visible()
             page.get_by_role("checkbox").check()
             click("다시 설정")
             click("요청 미리보기")

@@ -839,7 +839,7 @@ summary:focus-visible {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px 14px;
   padding: 14px;
-  border: 1px solid currentColor;
+  background: var(--soft);
   border-radius: 12px;
   font-size: 14px;
 }
@@ -858,4 +858,15 @@ summary:focus-visible {
   main {
     padding-bottom: calc(90px + env(safe-area-inset-bottom));
   }
+}
+.suggestions form > :is(p, details, .details) {
+  margin: 0;
+}
+.suggestions form > .row span {
+  font-size: 13px;
+  color: var(--muted);
+  width: auto;
+}
+.suggestions form > .row button {
+  width: auto;
 }
