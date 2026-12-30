@@ -55,7 +55,7 @@ jobs:
         run: |
           caps='{}'
           if [[ "${{ matrix.target }}" == ios ]]; then
-            caps='{"appium:usePreinstalledWDA":true,"appium:webviewConnectTimeout":60000,"appium:webviewConnectRetries":60,"appium:safariInitialUrl":"about:blank"}'
+            caps='{"appium:usePreinstalledWDA":true,"appium:webviewConnectTimeout":25000,"appium:webviewConnectRetries":8,"appium:includeSafariInWebviews":true}'
           fi
           appium --default-capabilities "$caps" --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
           curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
@@ -64,10 +64,18 @@ jobs:
         run: |
           udid=$(xcrun simctl list devices available -j | python -c 'import json,sys;print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS-18" in k for d in v if "iPhone" in d["name"]))')
           xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write com.apple.webinspectord RemoteInspectorEnabled -bool true
+          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
           echo "VERIQA_IOS_UDID=$udid" >> "$GITHUB_ENV"
       - if: matrix.target == 'ios'
         name: Check reservation page in Simulator Safari
         run: python tools/safari_check.py
+      - if: matrix.target == 'ios'
+        name: Verify VeriQA onboarding in Simulator Safari
+        run: |
+          npm ci
+          npm run build
+          python tools/live-ui.py ios
       - if: matrix.target == 'ios'
         name: Build WebDriverAgent before starting the session clock
         run: |
