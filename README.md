@@ -4,15 +4,17 @@
 
 **요구사항부터 결함 재시험까지, 내 PC에 기록하는 QA 도구**
 
+[![VeriQA에서 첫 시험 시작하기 · 빠른 시작 안내로 이동](docs/screens/intro.jpg)](#start)
+
+[**빠른 시작**](#start)　·　[**화면 둘러보기**](#screens)　·　[**사용 가이드**](docs/USER_GUIDE.md)　·　[**이슈**](https://github.com/mujang3/VeriQA/issues)
+
 [![CI](https://github.com/mujang3/VeriQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mujang3/VeriQA/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-5144cf)](LICENSE)
 ![Preview](https://img.shields.io/badge/Status-Preview-137e70)
 
-[빠른 시작](#start) · [화면 둘러보기](#screens) · [사용 가이드](docs/USER_GUIDE.md) · [보안 정책](SECURITY.md) · [이슈](https://github.com/mujang3/VeriQA/issues)
+프로젝트 관리 · [@mujang3](https://github.com/mujang3)
 
 </div>
-
-![VeriQA 첫 화면에서 새 프로젝트를 만들거나 예약 서비스 실습을 시작할 수 있습니다.](docs/screens/welcome.jpg)
 
 **“예약은 1~6명까지 가능한데, 7명도 예약된다면?”** VeriQA에서 인원 제한을 요구사항으로 등록하면 경계값 사례 여섯 개를 만들 수 있습니다. 7명 예약이 성공하면 실패 기록에 결함을 연결하세요. 수정 후 재시험을 통과해도 최초 실패와 당시의 요구사항을 다시 확인할 수 있습니다.
 
@@ -63,6 +65,8 @@ python veriqa.py start
 <a id="screens"></a>
 
 ## 화면 둘러보기
+
+![VeriQA 첫 화면에서 새 프로젝트를 만들거나 예약 서비스 실습을 시작할 수 있습니다.](docs/screens/welcome.jpg)
 
 | 프로젝트 요약 | 테스트케이스 검토 | AI 요청 미리보기 |
 | :---: | :---: | :---: |
