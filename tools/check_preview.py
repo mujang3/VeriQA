@@ -59,6 +59,11 @@ class Preview(unittest.TestCase):
             root = Path(directory) / "시험 공간"
             self.assertIsNone(archive.testzip())
             self.assertIn("VeriQA/docs/USER_GUIDE.md", archive.namelist())
+            readme = archive.read("VeriQA/README.md").decode("utf-8")
+            screens = re.findall(r"\]\((docs/screens/[a-z]+\.jpg)\)", readme)
+            self.assertEqual(len(set(screens)), 4)
+            for screen in screens:
+                self.assertIn("VeriQA/" + screen, archive.namelist())
             self.assertEqual(len([n for n in archive.namelist() if n.startswith("VeriQA/notices/")]), 4)
             self.assertFalse(any(name.endswith((".db", ".env", ".sqlite", ".png", ".pyc"))
                                  for name in archive.namelist()))

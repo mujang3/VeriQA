@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "artifacts/VeriQA-preview.zip"
 FILES = ("LICENSE", "app.py", "automation.py", "mobile.py", "phase2.py", "proposals.py",
          "veriqa.py", "requirements.txt", "dist/index.html", "README.md", "AGENTS.md",
-         "ROADMAP.md", "SECURITY.md")
+         "ROADMAP.md", "SECURITY.md", "docs/screens/welcome.jpg",
+         "docs/screens/overview.jpg", "docs/screens/cases.jpg", "docs/screens/review.jpg")
 
 
 def build():
