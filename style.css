@@ -829,3 +829,33 @@ summary:focus-visible {
     padding: 6px;
   }
 }
+
+.suggestions form {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.model-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 14px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  font-size: 14px;
+}
+@media (max-width: 540px) {
+  dialog.suggestions {
+    padding: 18px;
+    max-height: 90dvh;
+  }
+  .suggestions select,
+  .suggestions button {
+    min-height: 44px;
+  }
+  .suggestions select {
+    font-size: 16px;
+  }
+  main {
+    padding-bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+}

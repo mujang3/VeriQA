@@ -91,6 +91,7 @@ export function Suggestions({ item, en, done }: Props) {
       </button>
       {open && (
         <dialog
+          className="suggestions"
           ref={dialog}
           onClose={() => setOpen(false)}
           onCancel={(ev) => {
@@ -148,11 +149,18 @@ export function Suggestions({ item, en, done }: Props) {
                       "Try the review flow with a fixed example.",
                     )}
             </p>
+            {provider === "ollama" && !preview && (
+              <details>
+                <summary>{t("로컬 모델 설정 방법", "Set up a local model")}</summary>
+                <p>{t("ollama list로 설치한 모델명을 확인하세요. 서버 환경 변수 VERIQA_OLLAMA_MODEL에 해당 이름을 지정한 뒤 VeriQA를 다시 시작하세요.", "Run ollama list, set VERIQA_OLLAMA_MODEL to an installed model name and restart VeriQA.")}</p>
+              </details>
+            )}
             {preview && (
               <>
-                <b>
-                  {preview.body.model} · {preview.destination}
-                </b>
+                <div className="model-summary">
+                  <span>{t("모델", "Model")}</span><strong>{preview.body.model}</strong>
+                  <span>{t("목적지", "Destination")}</span><strong>{preview.destination}</strong>
+                </div>
                 <div className="details">
                   <b>{t("요구사항 데이터", "Requirement data")}</b>
                   <p>{preview.body.messages[1].content}</p>
@@ -169,6 +177,12 @@ export function Suggestions({ item, en, done }: Props) {
                     "Redaction is partial. Close and edit the requirement if sensitive data remains. Results are unapproved drafts.",
                   )}
                 </p>
+                <div className="row">
+                  <small>{t("미리보기 유효 시간 3분", "Preview valid for 3 minutes")}</small>
+                  <button type="button" disabled={busy} onClick={reset}>
+                    {t("다시 설정", "Edit settings")}
+                  </button>
+                </div>
                 <label className="check">
                   <input type="checkbox" required disabled={busy} />
                   {t(
@@ -177,6 +191,13 @@ export function Suggestions({ item, en, done }: Props) {
                   )}
                 </label>
               </>
+            )}
+            {busy && preview && provider !== "demo" && (
+              <p role="status">
+                {provider === "ollama"
+                  ? t("로컬 모델이 초안을 생성하고 있습니다. 최대 2분이 걸릴 수 있습니다.", "Generating local drafts. Allow up to 2 minutes.")
+                  : t("외부 모델 응답을 기다리고 있습니다. 최대 45초가 걸릴 수 있습니다.", "Waiting for the external model. Allow up to 45 seconds.")}
+              </p>
             )}
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy}>
