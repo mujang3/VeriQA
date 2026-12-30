@@ -41,7 +41,10 @@ async def device(platform):
     for value, expected in [("6", "Accept"), ("7", "Reject")]:
         scope = automation.Scope(mode, value, time.time()+180, threading.Event())
         outcome = await mobile.run(mode, value, scope)
-        assert outcome == (expected, None), "Unexpected decision"
+        if outcome != (expected, None):
+            actual = outcome[0] if outcome[0] in ("Accept", "Reject", "") else "unexpected"
+            print(f"::error::Input {value} expected {expected}, received {actual!r}")
+            raise AssertionError("Unexpected decision")
         print(platform, value, expected)
 
     class StopAfterSession(automation.Scope):

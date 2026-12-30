@@ -1,4 +1,5 @@
 """Mobile web runner for the bundled, offline reservation page only."""
+import asyncio
 import base64
 import json
 import os
@@ -116,7 +117,12 @@ async def run(mode, value, scope):
             check = await element("check")
             await command("POST", check + "/click", {})
             output = await element("decision")
-            return await command("GET", output + "/text"), None
+            # Mobile Safari may acknowledge a tap before dispatching the click.
+            for attempt in range(21):
+                decision = await command("GET", output + "/text")
+                if decision or attempt == 20:
+                    return decision, None
+                await asyncio.sleep(0.1)
         finally:
             # Only teardown is permitted after revocation.
             response = await client.delete(root, timeout=20)
