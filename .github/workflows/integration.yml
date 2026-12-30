@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['validation/integration']
-    paths: ['live_check.py', 'mobile.py', 'proposals.py', '.github/workflows/integration.yml', 'tools/live-*']
+    paths: ['live_check.py', 'mobile.py', 'proposals.py', '.github/workflows/integration.yml', 'tools/live-*', 'tools/safari_check.py']
 permissions:
   contents: read
 jobs:
@@ -55,7 +55,7 @@ jobs:
         run: |
           caps='{}'
           if [[ "${{ matrix.target }}" == ios ]]; then
-            caps='{"appium:webDriverAgentUrl":"http://127.0.0.1:8100"}'
+            caps='{"appium:usePreinstalledWDA":true}'
           fi
           appium --default-capabilities "$caps" --address 127.0.0.1 --log-no-colors > "$RUNNER_TEMP/appium.log" 2>&1 &
           curl --max-time 10 -fsS --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:4723/status
@@ -66,24 +66,21 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "VERIQA_IOS_UDID=$udid" >> "$GITHUB_ENV"
       - if: matrix.target == 'ios'
+        name: Check reservation page in Simulator Safari
+        run: python tools/safari_check.py
+      - if: matrix.target == 'ios'
         name: Build WebDriverAgent before starting the session clock
         run: |
           project=$(find "$HOME/.appium/node_modules" -name WebDriverAgent.xcodeproj -print -quit)
           test -n "$project"
-          xcodebuild build-for-testing test-without-building -project "$project" -scheme WebDriverAgentRunner -destination "platform=iOS Simulator,id=$VERIQA_IOS_UDID" > "$RUNNER_TEMP/wda.log" 2>&1 &
-          pid=$!
-          for i in {1..150}; do
-            if curl --max-time 3 -fs http://127.0.0.1:8100/status >/dev/null; then python live_check.py ios; exit 0; fi
-            kill -0 "$pid" || break
-            sleep 4
-          done
-          tail -8 "$RUNNER_TEMP/wda.log" | cut -c1-200 | while read -r line; do echo "::error::$line"; done
-          exit 1
+          xcodebuild -quiet build-for-testing -project "$project" -scheme WebDriverAgentRunner -derivedDataPath "$RUNNER_TEMP/wda" -destination "platform=iOS Simulator,id=$VERIQA_IOS_UDID"
+          runner=$(find "$RUNNER_TEMP/wda/Build/Products" -name WebDriverAgentRunner-Runner.app -print -quit)
+          test -n "$runner"
+          xcrun simctl install "$VERIQA_IOS_UDID" "$runner"
       - if: matrix.target == 'android'
         name: Boot Android emulator
         run: bash tools/live-android.sh
       - name: Verify integration
-        if: matrix.target != 'ios'
         run: python live_check.py ${{ matrix.target }}
       - if: failure() && matrix.target != 'ollama'
         run: |
